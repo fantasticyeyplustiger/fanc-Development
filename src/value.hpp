@@ -6,8 +6,8 @@
 typedef double Value;
 
 struct ValueArray {
-    int capacity = 0;
-    int count = 0;
+    uint32_t capacity = 0;
+    uint32_t count = 0;
     Value* values = nullptr;
 
     ValueArray() = default;

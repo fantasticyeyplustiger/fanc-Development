@@ -5,32 +5,36 @@
 #include "value.hpp"
 #include <map>
 
-typedef enum {
+enum OpCode : uint8_t {
+    OP_CONSTANT_LONG_LONG,
     OP_CONSTANT_LONG,
     OP_CONSTANT,
+    OP_ADD,
+    OP_SUBTRACT,
+    OP_MULTIPLY,
+    OP_DIVIDE,
+    OP_NEGATE,
     OP_RETURN
-} OpCode;
+};
 
 struct Chunk {
 
     uint32_t count = 0;
     uint32_t capacity = 0;
-    uint8_t* code = nullptr;
+    uint8_t* code = nullptr; // array of bytes
     ValueArray constants;
     std::map<uint16_t, uint16_t> lines = {};
     
     Chunk() = default;
-    Chunk(uint8_t byte, uint16_t line, uint16_t size = 1) {write(byte, line, size);}
+    Chunk(uint8_t byte, uint16_t line) {write(byte, line);}
 
-    
+    void write(uint8_t byte);
 
-    void write(uint8_t byte, uint16_t size = 1);
+    void write(uint8_t byte, uint16_t line);
 
-    void write(uint8_t byte, uint16_t line, uint16_t size);
+    void writeConstant(Value value);
 
-    int addConstant(Value value);
-
-    int addConstant(Value value, uint16_t line);
+    void writeConstant(Value value, uint16_t line);
 
     void free();
 

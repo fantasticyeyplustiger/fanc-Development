@@ -9,7 +9,7 @@ void Chunk::free(){
     reset();
 }
 
-void Chunk::write(uint8_t byte, uint16_t size){
+void Chunk::write(uint8_t byte){
 
     // Storing line numbers with Run-Length Encoding
     // If no known line number, can't use RLE
@@ -17,7 +17,7 @@ void Chunk::write(uint8_t byte, uint16_t size){
         throw std::invalid_argument("Attempted to write to a chunk that doesn't know a line number yet!");
     }
 
-    lines[currentLine] += size;
+    ++lines[currentLine];
 
     if (capacity < count + 1) {
         int oldCapacity = capacity;
@@ -30,26 +30,82 @@ void Chunk::write(uint8_t byte, uint16_t size){
     count++;
 }
 
-void Chunk::write(uint8_t byte, uint16_t line, uint16_t size){
+void Chunk::write(uint8_t byte, uint16_t line){
     
     if (lines.find(line) == lines.end()){
         lines[line] = 0;
-        currentLine = line;
     }
 
-    write(byte, size);
+    currentLine = line;
+
+    write(byte);
 }
 
-int Chunk::addConstant(Value value){
+void Chunk::writeConstant(Value value){
     constants.write(value);
-    int constant = constants.count - 1;
-    write(constant, 1);
-    return constant;
+    uint32_t constant = constants.count - 1;
+
+    // Less than unsigned 8 bit...
+    if (constant < 256) [[likely]] {
+        write(OP_CONSTANT);
+        write(constant);
+    }
+    // Less than unsigned 16 bit...
+    else if (constant < 65536) {
+        write(OP_CONSTANT_LONG);
+        uint8_t highByte = (constant >> 8) & 0xFF;
+        uint8_t lowByte  =  constant & 0xFF;
+        write(highByte);
+        write(lowByte);
+    }
+    // Less than unsigned 32 bit. I don't think you'd need this many constants
+    // whatever i guess lol
+    else [[unlikely]] {
+        write(OP_CONSTANT_LONG_LONG);
+
+        uint8_t topByte = (constant >> 24) & 0xFF;
+        uint8_t middleTopByte = (constant >> 16) & 0xFF;
+        uint8_t middleBottomByte = (constant >> 8) & 0xFF;
+        uint8_t bottomByte = constant & 0xFF;
+
+        write(topByte);
+        write(middleTopByte);
+        write(middleBottomByte);
+        write(bottomByte);
+    }
 }
 
-int Chunk::addConstant(Value value, uint16_t line){
+void Chunk::writeConstant(Value value, uint16_t line){
     constants.write(value);
-    int constant = constants.count - 1;
-    write(constant, line, 1);
-    return constant;
+    
+    uint32_t constant = constants.count - 1;
+
+    // less than unsigned 8 bit...
+    if (constant < 256) [[likely]] {
+        write(OP_CONSTANT, line);
+        write(constant);
+    }
+    // less than unsigned 16 bit...
+    else if (constant < 65536) {
+        write(OP_CONSTANT_LONG, line);
+        uint8_t highByte = (constant >> 8) & 0xFF;
+        uint8_t lowByte  =  constant & 0xFF;
+        write(highByte);
+        write(lowByte);
+    }
+    // less than unsigned 32 bit. i don't think you'd need this many constants but
+    // whatever i guess lol
+    else [[unlikely]] {
+        write(OP_CONSTANT_LONG_LONG, line);
+
+        uint8_t topByte = (constant >> 24) & 0xFF;
+        uint8_t middleTopByte = (constant >> 16) & 0xFF;
+        uint8_t middleBottomByte = (constant >> 8) & 0xFF;
+        uint8_t bottomByte = constant & 0xFF;
+        
+        write(topByte);
+        write(middleTopByte);
+        write(middleBottomByte);
+        write(bottomByte);
+    }
 }
