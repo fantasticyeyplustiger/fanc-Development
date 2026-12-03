@@ -30,7 +30,7 @@ void Chunk::write(uint8_t byte){
     count++;
 }
 
-void Chunk::write(uint8_t byte, uint16_t line){
+void Chunk::write(uint8_t byte, uint32_t line){
     
     if (lines.find(line) == lines.end()){
         lines[line] = 0;
@@ -75,17 +75,17 @@ void Chunk::writeConstant(Value value){
     }
 }
 
-void Chunk::writeConstant(Value value, uint16_t line){
+void Chunk::writeConstant(Value value, uint32_t line){
     constants.write(value);
     
     uint32_t constant = constants.count - 1;
 
-    // less than unsigned 8 bit...
+    // less than unsigned 8 bit constants available...
     if (constant < 256) [[likely]] {
         write(OP_CONSTANT, line);
         write(constant);
     }
-    // less than unsigned 16 bit...
+    // less than unsigned 16 bit constants available...
     else if (constant < 65536) {
         write(OP_CONSTANT_LONG, line);
         uint8_t highByte = (constant >> 8) & 0xFF;

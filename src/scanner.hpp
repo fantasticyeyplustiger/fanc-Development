@@ -1,0 +1,61 @@
+#ifndef fanc_scanner
+#define fanc_scanner
+
+#include <cstdint>
+#include <cstdio>
+
+enum TokenType : uint8_t {
+    // Single-character tokens.
+    TOKEN_LEFT_PAREN, TOKEN_RIGHT_PAREN,
+    TOKEN_LEFT_BRACE, TOKEN_RIGHT_BRACE,
+    TOKEN_COMMA, TOKEN_DOT, TOKEN_MINUS, TOKEN_PLUS,
+    TOKEN_SEMICOLON, TOKEN_SLASH, TOKEN_STAR, TOKEN_QUESTION,
+    // One or two character tokens.
+    TOKEN_NOT, TOKEN_NOT_EQUAL,
+    TOKEN_EQUAL, TOKEN_EQUAL_EQUAL,
+    TOKEN_GREATER, TOKEN_GREATER_EQUAL,
+    TOKEN_LESS, TOKEN_LESS_EQUAL,
+    TOKEN_INCREMENT, TOKEN_DECREMENT,
+    TOKEN_PLUS_EQUAL, TOKEN_MINUS_EQUAL,
+    TOKEN_STAR_EQUAL, TOKEN_SLASH_EQUAL,
+    // Literals.
+    TOKEN_IDENTIFIER, TOKEN_STRING, TOKEN_NUMBER,
+    TOKEN_FORMAT_STRING, TOKEN_START_FORMAT, TOKEN_END_FORMAT,
+    // Keywords.
+    TOKEN_INT, TOKEN_FLOAT, TOKEN_BOOL, TOKEN_STR,
+    TOKEN_AND, TOKEN_CLASS, TOKEN_ELSE, TOKEN_FALSE,
+    TOKEN_FOR, TOKEN_FUN, TOKEN_IF, TOKEN_ELIF, TOKEN_NIL, TOKEN_OR,
+    TOKEN_PRINT, TOKEN_RETURN, TOKEN_SUPER, TOKEN_THIS,
+    TOKEN_TRUE, TOKEN_VAR, TOKEN_WHILE,
+
+    TOKEN_ERROR, TOKEN_EOF
+};
+
+const uint8_t TOKEN_TYPE_AMOUNT = 55;
+
+struct Token {
+    TokenType type;
+    const char* start;
+    uint16_t length;
+    uint32_t line;
+
+    Token() {}
+    Token(TokenType type, const char* start, uint16_t length, uint32_t line) :
+        type(type), start(start), length(length), line(line) {print();}
+
+    void print(){
+        printf("%.*s\n", length, start);
+    }
+};
+
+struct Scanner {
+    const char* start = nullptr;
+    const char* current = nullptr;
+    uint32_t line = 1;
+};
+
+void initScanner(const char* source);
+
+Token scanToken();
+
+#endif

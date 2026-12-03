@@ -3,6 +3,7 @@
 #include "value.hpp"
 #include "debug.hpp"
 #include "vm.hpp"
+#include "compiler.hpp"
 #include <cstdio>
 
 VM vm;
@@ -25,10 +26,23 @@ Value pop(){
     return *vm.stackTop;
 }
 
-InterpretResult interpret(Chunk *chunk){
-    vm.chunk = chunk;
+InterpretResult interpret(const char* source){
+
+    Chunk chunk;
+
+    if (!compile(source, &chunk)){
+        chunk.free();
+        return INTERPRET_COMPILE_ERROR;
+    }
+
+    vm.chunk = &chunk;
     vm.ip = vm.chunk -> code;
-    return INTERPRET_OK;
+
+    InterpretResult result = run();
+
+    chunk.free();
+
+    return result;
 }
 
 InterpretResult run(){
@@ -47,6 +61,7 @@ InterpretResult run(){
 
     for (;;) {
 
+        /* 
         #ifdef DEBUG_TRACE_EXECUTION
             printf("         ");
             for (Value* slot = vm.stack; slot < vm.stackTop; slot++) {
@@ -54,9 +69,10 @@ InterpretResult run(){
                 printValue(*slot);
                 printf(" ]");
             }
-            printf("\n")
+            printf("\n");
             disassembleInstruction(vm.chunk, (int)(vm.ip - vm.chunk->code));
         #endif
+        */
 
         uint8_t instruction;
         switch (instruction = READ_BYTE()) {

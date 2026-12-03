@@ -1,0 +1,249 @@
+#include "scanner.hpp"
+#include <cstdio>
+#include <cstring>
+
+Scanner scanner;
+
+void initScanner(const char *source){
+    scanner.start = source;
+    scanner.current = source;
+}
+
+static char advance(){
+    scanner.current++;
+    return scanner.current[-1];
+}
+
+static bool isAtEnd() {
+    return *scanner.current == '\0';
+}
+
+static char peek(){
+    return *scanner.current;
+}
+
+static char peekNext(){
+    if (isAtEnd()) return '\0';
+    return scanner.current[1];
+}
+
+static bool nextCharIs(char expected){
+    if (isAtEnd()) return false;
+    if (*scanner.current != expected) return false;
+    scanner.current++;
+    return true;
+}
+
+static bool isAlpha(const char c) {
+    return (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z') ||
+            c == '_';
+}
+
+static bool isDigit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+static Token makeToken(TokenType type){
+    return Token(type, scanner.start, (int)(scanner.current - scanner.start), scanner.line);
+}
+
+static Token errorToken(const char* message){
+    return Token(TOKEN_ERROR, message, (int)strlen(message), scanner.line);
+}
+
+static void skipWhitespace(){
+    for (;;){
+        char c = peek();
+        switch(c){
+            case ' ':
+            case '\r':
+            case '\t':
+                advance();
+                break;
+            case '\n':
+                scanner.line++;
+                advance();
+                break;
+            case '/': // checking for comments like these
+                if (peekNext() == '/'){
+                    while (peek() != '\n' && !isAtEnd()) advance();
+                }
+                else return; // no longer whitespace or a comment
+                break;
+            case '#': // valid comments as well
+                while (peek() != '\n' && !isAtEnd()) advance();
+                break;
+            default:
+                return;
+        }
+    }
+}
+
+static Token string(){
+
+    while (peek() != '"' && !isAtEnd()){
+        if (peek() == '\n') scanner.line++;
+        if (peek() == '[') {advance(); return makeToken(TOKEN_FORMAT_STRING);}
+        advance();
+    }
+
+    if (isAtEnd()) return errorToken("Unterminated string!");
+
+    advance(); // gets rid of closing quote
+    return makeToken(TOKEN_STRING);
+}
+
+static Token number(){
+    while (isDigit(peek())) advance();
+
+    if (peek() == '.' && isDigit(peekNext())){
+        advance();
+
+        while (isDigit(peek())) advance();
+    }
+
+    return makeToken(TOKEN_NUMBER);
+}
+
+static TokenType checkKeyword(uint8_t start, uint8_t length, const char* rest, const TokenType type){
+
+    if (scanner.current - scanner.start == start + length
+        &&
+        memcmp(scanner.start + start, rest, length) == 0){
+
+        return type;
+    }
+    
+    return TOKEN_IDENTIFIER;
+}
+
+static TokenType identifierType() {
+
+    switch (scanner.start[0]) {
+        case 'a': return checkKeyword(1, 2, "nd", TOKEN_AND);
+        case 'b': return checkKeyword(1, 3, "ool", TOKEN_BOOL);
+        case 'c': return checkKeyword(1, 4, "lass", TOKEN_CLASS);
+        case 'e': {
+            if (scanner.current - scanner.start > 1) {
+                if (scanner.start[1] == 'l' && scanner.current - scanner.start > 2) {
+                    switch (scanner.start[2]) {
+                        case 'i': return checkKeyword(3, 1, "f", TOKEN_ELIF);
+                        case 's': return checkKeyword(3, 1, "e", TOKEN_ELSE);
+                    }
+                }
+            }
+            break;
+        }
+        case 'f': {
+            if (scanner.current - scanner.start > 1) {
+                switch (scanner.start[1]) {
+                    case 'a': return checkKeyword(2, 3, "lse", TOKEN_FALSE);
+                    case 'o': return checkKeyword(2, 1, "r", TOKEN_FOR);
+                    case 'u': return checkKeyword(2, 1, "n", TOKEN_FUN);
+                    case 'l': return checkKeyword(2, 3, "oat", TOKEN_FLOAT);
+                }
+            }
+            break;
+        }
+        case 'i': {
+            if (scanner.current - scanner.start > 1) {
+                switch (scanner.start[1]) {
+                    case 'n': return checkKeyword(2, 1, "t", TOKEN_INT);
+                    case 'f': return checkKeyword(2, 0, "", TOKEN_IF);
+                }
+            }
+            break;
+        }
+        case 'n': return checkKeyword(1, 2, "il", TOKEN_NIL);
+        case 'o': return checkKeyword(1, 1, "r", TOKEN_OR);
+        case 'p': return checkKeyword(1, 4, "rint", TOKEN_PRINT);
+        case 'r': return checkKeyword(1, 5, "eturn", TOKEN_RETURN);
+        case 's': {
+            if (scanner.current - scanner.start > 1) {
+                switch (scanner.start[1]) {
+                    case 'u': return checkKeyword(2, 3, "per", TOKEN_SUPER);
+                    case 't': return checkKeyword(2, 1, "r", TOKEN_STR);
+                }
+            }
+            break;
+        }
+        case 'v': return checkKeyword(1, 2, "ar", TOKEN_VAR);
+        case 'w': return checkKeyword(1, 4, "hile", TOKEN_WHILE);
+        case 't':{
+            if (scanner.current - scanner.start > 1) {
+                switch (scanner.start[1]) {
+                    case 'h': return checkKeyword(2, 2, "is", TOKEN_THIS);
+                    case 'r': return checkKeyword(2, 2, "ue", TOKEN_TRUE);
+                }
+            }
+            break;
+        }
+    }
+
+    return TOKEN_IDENTIFIER;
+}
+
+static Token identifier(){
+    while (isAlpha(peek()) || isDigit(peek())) advance();
+    return makeToken(identifierType());
+}
+
+Token scanToken(){
+    skipWhitespace();
+    scanner.start = scanner.current;
+
+    if (isAtEnd()) return makeToken(TOKEN_EOF);
+
+    char c = advance();
+
+    if (isDigit(c)) return number();
+
+    switch (c) {
+        case '(': return makeToken(TOKEN_LEFT_PAREN);
+        case ')': return makeToken(TOKEN_RIGHT_PAREN);
+        case '{': return makeToken(TOKEN_LEFT_BRACE);
+        case '}': return makeToken(TOKEN_RIGHT_BRACE);
+        case ';': return makeToken(TOKEN_SEMICOLON);
+        case ',': return makeToken(TOKEN_COMMA);
+        case '.': return makeToken(TOKEN_DOT);
+        case '?': return makeToken(TOKEN_QUESTION);
+
+        case '-': {
+            switch (peek()){
+                case '=': return makeToken(TOKEN_MINUS_EQUAL);
+                case '+': return makeToken(TOKEN_DECREMENT);
+                default: return makeToken(TOKEN_MINUS);
+            }
+        }
+        case '+': {
+            switch (peek()){
+                case '=': return makeToken(TOKEN_PLUS_EQUAL);
+                case '+': return makeToken(TOKEN_INCREMENT);
+                default: return makeToken(TOKEN_PLUS); printf("making plus token\n");
+            }
+        }
+
+        // case for comments handled in skipWhitespace() already
+        case '/': return makeToken(nextCharIs('=') ? TOKEN_SLASH_EQUAL : TOKEN_SLASH);
+        case '*': return makeToken(nextCharIs('=') ? TOKEN_STAR_EQUAL : TOKEN_STAR);
+
+        case '!': return makeToken(nextCharIs('=') ? TOKEN_NOT_EQUAL : TOKEN_NOT);
+        case '=': return makeToken(nextCharIs('=') ? TOKEN_EQUAL : TOKEN_EQUAL_EQUAL);
+        case '<': return makeToken(nextCharIs('=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
+        case '>': return makeToken(nextCharIs('=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
+
+        case '&': {
+            if (peek() == '&') return makeToken(TOKEN_AND);
+            break;
+        }
+        case '|': {
+            if (peek() == '|') return makeToken(TOKEN_OR);
+            break;
+        }
+
+        case '"': return string();
+    }
+
+    return errorToken("Unexpected character.");
+}

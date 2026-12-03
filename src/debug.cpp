@@ -3,7 +3,7 @@
 #include "chunk.hpp"
 
 static int lineOffset = 0;
-static uint16_t currentLine;
+static uint32_t currentLine;
 static bool sameLine = false;
 
 void disassembleChunk(Chunk *chunk, const char *name){
