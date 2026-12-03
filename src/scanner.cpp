@@ -197,6 +197,7 @@ Token scanToken(){
 
     char c = advance();
 
+    if (isAlpha(c)) return identifier();
     if (isDigit(c)) return number();
 
     switch (c) {
@@ -205,9 +206,10 @@ Token scanToken(){
         case '{': return makeToken(TOKEN_LEFT_BRACE);
         case '}': return makeToken(TOKEN_RIGHT_BRACE);
         case ';': return makeToken(TOKEN_SEMICOLON);
+        case ':': return makeToken(TOKEN_COLON);
         case ',': return makeToken(TOKEN_COMMA);
         case '.': return makeToken(TOKEN_DOT);
-        case '?': return makeToken(TOKEN_QUESTION);
+        case '?': return makeToken(TOKEN_TERNARY);
 
         case '-': {
             switch (peek()){
@@ -229,7 +231,7 @@ Token scanToken(){
         case '*': return makeToken(nextCharIs('=') ? TOKEN_STAR_EQUAL : TOKEN_STAR);
 
         case '!': return makeToken(nextCharIs('=') ? TOKEN_NOT_EQUAL : TOKEN_NOT);
-        case '=': return makeToken(nextCharIs('=') ? TOKEN_EQUAL : TOKEN_EQUAL_EQUAL);
+        case '=': return makeToken(nextCharIs('=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
         case '<': return makeToken(nextCharIs('=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
         case '>': return makeToken(nextCharIs('=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
 

@@ -131,9 +131,9 @@ static void emitConstant(Value value) {
 static void endCompiler() {
     emitReturn();
     #ifdef DEBUG_PRINT_CODE
-    if (!parser.hadError) {
+    //if (!parser.hadError) {
         disassembleChunk(currentChunk(), "code");
-    }
+    //}
     #endif
 }
 
@@ -147,14 +147,43 @@ static void binary(){
         case TOKEN_MINUS:  emitByte(OP_SUBTRACT); break;
         case TOKEN_STAR:   emitByte(OP_MULTIPLY); break;
         case TOKEN_SLASH:  emitByte(OP_DIVIDE); break;
+
+        case TOKEN_NOT_EQUAL:     emitByte(OP_NOT_EQUAL); break;
+        case TOKEN_EQUAL_EQUAL:   emitByte(OP_EQUAL); break;
+        case TOKEN_GREATER:       emitByte(OP_GREATER); break;
+        case TOKEN_GREATER_EQUAL: emitByte(OP_GREATER_EQUAL); break;
+        case TOKEN_LESS:          emitByte(OP_LESS); break;
+        case TOKEN_LESS_EQUAL:    emitByte(OP_LESS_EQUAL); break;
+
+        default: return; // Unreachable.
+    }
+}
+
+static void literal() {
+    switch (parser.previous.type) {
+        case TOKEN_FALSE: emitByte(OP_FALSE); break;
+        case TOKEN_NIL:   emitByte(OP_NIL); break;
+        case TOKEN_TRUE:  emitByte(OP_TRUE); break;
         default: return; // Unreachable.
     }
 }
 
 static void number() {
     double value = strtod(parser.previous.start, nullptr);
-    printf("Value: %f", value);
-    emitConstant(value);
+    emitConstant(NUMBER_VAL(value));
+}
+
+static void ternary() {
+    // operator type is already known to be TERNARY
+    // therefore expression before should be a condition
+    expression();
+    consume(TOKEN_COLON, "Expected ':' after first ternary expression!");
+    expression();
+}
+
+static void colon() {
+    printf("colon found\n");
+    parsePrecedence(PREC_TERNARY);
 }
 
 static void grouping() {
@@ -169,52 +198,55 @@ static void unary() {
     parsePrecedence(PREC_UNARY);
 
     switch (operatorType) {
+        case TOKEN_NOT:   emitByte(OP_NOT); break;
         case TOKEN_MINUS: emitByte(OP_NEGATE); break;
         default: return; // Unreachable.
     }
 }
 
 void initRules(){
-    rules[TOKEN_LEFT_PAREN]    = {grouping, NULL,   PREC_NONE};
-    rules[TOKEN_RIGHT_PAREN]   = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_LEFT_BRACE]    = {NULL,     NULL,   PREC_NONE}; 
-    rules[TOKEN_RIGHT_BRACE]   = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_COMMA]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_DOT]           = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_MINUS]         = {unary,    binary, PREC_TERM};
-    rules[TOKEN_PLUS]          = {NULL,     binary, PREC_TERM};
-    rules[TOKEN_SEMICOLON]     = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_SLASH]         = {NULL,     binary, PREC_FACTOR};
-    rules[TOKEN_STAR]          = {NULL,     binary, PREC_FACTOR};
-    rules[TOKEN_NOT]           = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_NOT_EQUAL]     = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_EQUAL]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_EQUAL_EQUAL]   = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_GREATER]       = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_GREATER_EQUAL] = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_LESS]          = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_LESS_EQUAL]    = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_IDENTIFIER]    = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_STRING]        = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_NUMBER]        = {number,   NULL,   PREC_NONE};
-    rules[TOKEN_AND]           = {NULL,     NULL,   PREC_AND};
-    rules[TOKEN_CLASS]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_ELSE]          = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_FALSE]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_FOR]           = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_FUN]           = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_IF]            = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_NIL]           = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_OR]            = {NULL,     NULL,   PREC_OR};
-    rules[TOKEN_PRINT]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_RETURN]        = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_SUPER]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_THIS]          = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_TRUE]          = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_VAR]           = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_WHILE]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_ERROR]         = {NULL,     NULL,   PREC_NONE};
-    rules[TOKEN_EOF]           = {NULL,     NULL,   PREC_NONE};
+    rules[TOKEN_LEFT_PAREN]    = {grouping,    nullptr,   PREC_NONE};
+    rules[TOKEN_RIGHT_PAREN]   = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_LEFT_BRACE]    = {nullptr,     nullptr,   PREC_NONE}; 
+    rules[TOKEN_RIGHT_BRACE]   = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_COMMA]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_DOT]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_MINUS]         = {  unary,      binary,   PREC_TERM};
+    rules[TOKEN_PLUS]          = {nullptr,      binary,   PREC_TERM};
+    rules[TOKEN_SEMICOLON]     = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_SLASH]         = {nullptr,      binary,   PREC_FACTOR};
+    rules[TOKEN_STAR]          = {nullptr,      binary,   PREC_FACTOR};
+    rules[TOKEN_NOT]           = {  unary,     nullptr,   PREC_NONE};
+    rules[TOKEN_NOT_EQUAL]     = {nullptr,      binary,   PREC_EQUALITY};
+    rules[TOKEN_EQUAL]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_EQUAL_EQUAL]   = {nullptr,      binary,   PREC_EQUALITY};
+    rules[TOKEN_GREATER]       = {nullptr,      binary,   PREC_COMPARISON};
+    rules[TOKEN_GREATER_EQUAL] = {nullptr,      binary,   PREC_COMPARISON};
+    rules[TOKEN_LESS]          = {nullptr,      binary,   PREC_COMPARISON};
+    rules[TOKEN_LESS_EQUAL]    = {nullptr,      binary,   PREC_COMPARISON};
+    rules[TOKEN_IDENTIFIER]    = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_STRING]        = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_NUMBER]        = { number,      nullptr,  PREC_NONE};
+    rules[TOKEN_AND]           = {nullptr,     nullptr,   PREC_AND};
+    rules[TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_FALSE]         = {literal,     nullptr,   PREC_NONE};
+    rules[TOKEN_FOR]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_FUN]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_IF]            = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_NIL]           = {literal,     nullptr,   PREC_NONE};
+    rules[TOKEN_OR]            = {nullptr,     nullptr,   PREC_OR};
+    rules[TOKEN_TERNARY]       = {nullptr,     ternary,   PREC_TERNARY};
+    rules[TOKEN_COLON]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_PRINT]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_RETURN]        = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_SUPER]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_THIS]          = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_TRUE]          = {literal,     nullptr,   PREC_NONE};
+    rules[TOKEN_VAR]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_WHILE]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_ERROR]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_EOF]           = {nullptr,     nullptr,   PREC_NONE};
 }
 
 static void expression() {

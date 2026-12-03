@@ -6,7 +6,7 @@
 enum Precedence : uint8_t {
     PREC_NONE,
     PREC_ASSIGNMENT,  // =
-    PREC_TERNARY,
+    PREC_TERNARY,     // ? :
     PREC_OR,          // or
     PREC_AND,         // and
     PREC_EQUALITY,    // == !=
