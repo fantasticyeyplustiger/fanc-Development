@@ -1,8 +1,19 @@
 #include "scanner.hpp"
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
 Scanner scanner;
+
+static UTFLevel getUTF(const char c) {
+    if      ((c & 0x80) == 0x00) return ASCII;
+    else if ((c & 0xC0) == 0x80) return  UTF8;
+    else if ((c & 0xE0) == 0xC0) return UTF16;
+    else if ((c & 0xEF) == 0xE0) return UTF24;
+    else if ((c & 0xF8) == 0xF0) return UTF32;
+
+    return INVALID;
+}
 
 void initScanner(const char *source){
     scanner.start = source;
@@ -35,9 +46,10 @@ static bool nextCharIs(char expected){
 }
 
 static bool isAlpha(const char c) {
-    return (c >= 'a' && c <= 'z') ||
-           (c >= 'A' && c <= 'Z') ||
-            c == '_';
+    return  (getUTF(c) != ASCII)    || // only need to worry about checking ASCII characters
+            (c >= 'a' && c <= 'z') ||
+            (c >= 'A' && c <= 'Z') ||
+             c == '_';
 }
 
 static bool isDigit(char c) {
@@ -46,6 +58,10 @@ static bool isDigit(char c) {
 
 static Token makeToken(TokenType type){
     return Token(type, scanner.start, (int)(scanner.current - scanner.start), scanner.line);
+}
+
+static Token makeStrToken(TokenType type, uint32_t strLength){
+    return Token(type, strLength, scanner.start, (int)(scanner.current - scanner.start), scanner.line);
 }
 
 static Token errorToken(const char* message){
@@ -82,16 +98,25 @@ static void skipWhitespace(){
 
 static Token string(){
 
+    uint32_t strLength = 0;
+    bool isUTF = false;
+
     while (peek() != '"' && !isAtEnd()){
-        if (peek() == '\n') scanner.line++;
-        if (peek() == '[') {advance(); return makeToken(TOKEN_FORMAT_STRING);}
+        if (peek() == '\n') {scanner.line++; strLength++;}
+
+        else if (peek() == '[') {advance(); return makeToken(TOKEN_FORMAT_STRING);}
+        else if (!isUTF && getUTF(peek()) != ASCII) isUTF = true;
+        else if (isUTF && getUTF(peek()) == ASCII) strLength += 2; // count previous utf and current char
+        else strLength++;
+
         advance();
     }
 
     if (isAtEnd()) return errorToken("Unterminated string!");
 
     advance(); // gets rid of closing quote
-    return makeToken(TOKEN_STRING);
+
+    return makeStrToken(TOKEN_STRING, strLength);
 }
 
 static Token number(){
@@ -101,9 +126,10 @@ static Token number(){
         advance();
 
         while (isDigit(peek())) advance();
+        return makeToken(TOKEN_NUMBER_FLOAT);
     }
 
-    return makeToken(TOKEN_NUMBER);
+    return makeToken(TOKEN_NUMBER_INT);
 }
 
 static TokenType checkKeyword(uint8_t start, uint8_t length, const char* rest, const TokenType type){
@@ -185,7 +211,10 @@ static TokenType identifierType() {
 }
 
 static Token identifier(){
-    while (isAlpha(peek()) || isDigit(peek())) advance();
+    while (isAlpha(peek()) || isDigit(peek())) {
+
+        advance();
+    }
     return makeToken(identifierType());
 }
 
@@ -196,6 +225,8 @@ Token scanToken(){
     if (isAtEnd()) return makeToken(TOKEN_EOF);
 
     char c = advance();
+
+    while (getUTF(c) == INVALID) c = advance();
 
     if (isAlpha(c)) return identifier();
     if (isDigit(c)) return number();

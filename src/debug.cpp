@@ -2,11 +2,20 @@
 #include "debug.hpp"
 #include "chunk.hpp"
 
+#if defined(_WIN32) || defined(_WIN64)
+#include <windows.h>
+#endif
+
 static int lineOffset = 0;
 static uint32_t currentLine;
 static bool sameLine = false;
 
 void disassembleChunk(Chunk *chunk, const char *name){
+
+    //#if defined(_WIN32) || defined(_WIN64)
+    SetConsoleOutputCP(CP_UTF8);
+    //#endif
+
     printf("\n== %s ==\n", name);
 
     //for (auto i = chunk -> lines.begin(); i != chunk -> lines.end(); i++){

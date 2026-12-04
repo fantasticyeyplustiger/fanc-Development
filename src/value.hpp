@@ -3,30 +3,68 @@
 
 #include "fanc_common.hpp"
 
+enum ObjType : uint8_t {
+    OBJ_STRING
+};
+
+struct Obj {
+    ObjType type;
+    struct Obj* next;
+};
+
+struct ObjString : Obj {
+    uint32_t length; // Amount of characters in the string.
+    uint32_t byteLength; // True byte length. Accounts for UTF-8 characters.
+    char* chars; // Contents of string.
+    uint32_t hash;
+};
+
 enum ValueType : uint8_t {
     VAL_BOOL,
     VAL_NIL,
-    VAL_NUMBER
+    VAL_INTEGER,
+    VAL_FLOAT,
+    VAL_OBJ
 };
 
 typedef struct {
     ValueType type;
     union {
         bool boolean;
-        double number;
+        int32_t integer;
+        double floating;
+        Obj* obj;
     } as;
 } Value;
 
 #define IS_BOOL(value)    ((value).type == VAL_BOOL)
 #define IS_NIL(value)     ((value).type == VAL_NIL)
-#define IS_NUMBER(value)  ((value).type == VAL_NUMBER)
+#define IS_INTEGER(value) ((value).type == VAL_INTEGER)
+#define IS_FLOAT(value)   ((value).type == VAL_FLOAT)
+#define IS_NUMBER(value)  ((value).type == VAL_INTEGER || (value).type == VAL_FLOAT)
+#define IS_OBJ(value)     ((value).type == VAL_OBJ)
 
 #define AS_BOOL(value)    ((value).as.boolean)
-#define AS_NUMBER(value)  ((value).as.number)
+#define AS_FLOAT(value)   ((value).as.floating)
+#define AS_INTEGER(value) ((value).as.integer)
+#define AS_OBJ(value)     ((value).as.obj)
 
 #define BOOL_VAL(value)   ((Value){VAL_BOOL, {.boolean = value}})
-#define NIL_VAL           ((Value){VAL_NIL, {.number = 0}})
-#define NUMBER_VAL(value) ((Value){VAL_NUMBER, {.number = value}})
+#define NIL_VAL           ((Value){VAL_NIL, {.integer = 0}})
+#define INT_VAL(value)    ((Value){VAL_INTEGER, {.integer = value}})
+#define FLOAT_VAL(value)  ((Value){VAL_FLOAT, {.floating = value}})
+#define OBJ_VAL(value)    ((Value){VAL_OBJ, {.obj = value}})
+
+#define OBJ_TYPE(value)   (AS_OBJ(value) -> type)
+
+static inline bool isObjType(Value value, ObjType type) {
+    return IS_OBJ(value) && AS_OBJ(value) -> type == type;
+}
+
+#define IS_STRING(value)       isObjType(value, OBJ_STRING)
+
+#define AS_STRING(value)       ((ObjString*)AS_OBJ(value))
+#define AS_CSTRING(value)      (((ObjString*)AS_OBJ(value))->chars)
 
 struct ValueArray {
     uint32_t capacity = 0;
@@ -40,9 +78,15 @@ struct ValueArray {
     void reset() {capacity = 0; count = 0; values = nullptr;} // Sets all values to default.
 };
 
+ObjString* takeString(char* chars, uint32_t byteLength, uint32_t strLength);
+
+ObjString* copyString(const char* chars, uint32_t byteLength, uint32_t strLength);
+
 bool valuesEqual(Value a, Value b);
 
 bool valuesNotEqual(Value a, Value b);
+
+void printObject(Value value);
 
 void printValue(Value value);
 

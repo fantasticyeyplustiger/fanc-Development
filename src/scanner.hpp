@@ -4,6 +4,15 @@
 #include <cstdint>
 #include <cstdio>
 
+enum UTFLevel : uint8_t {
+    ASCII,
+    UTF8,
+    UTF16,
+    UTF24,
+    UTF32,
+    INVALID
+};
+
 enum TokenType : uint8_t {
     // Single-character tokens.
     TOKEN_LEFT_PAREN, TOKEN_RIGHT_PAREN,
@@ -20,7 +29,7 @@ enum TokenType : uint8_t {
     TOKEN_PLUS_EQUAL, TOKEN_MINUS_EQUAL,
     TOKEN_STAR_EQUAL, TOKEN_SLASH_EQUAL,
     // Literals.
-    TOKEN_IDENTIFIER, TOKEN_STRING, TOKEN_NUMBER,
+    TOKEN_IDENTIFIER, TOKEN_STRING, TOKEN_NUMBER_INT, TOKEN_NUMBER_FLOAT,
     TOKEN_FORMAT_STRING, TOKEN_START_FORMAT, TOKEN_END_FORMAT,
     // Keywords.
     TOKEN_INT, TOKEN_FLOAT, TOKEN_BOOL, TOKEN_STR,
@@ -32,18 +41,23 @@ enum TokenType : uint8_t {
     TOKEN_ERROR, TOKEN_EOF
 };
 
-const uint8_t TOKEN_TYPE_AMOUNT = 56;
+const uint8_t TOKEN_TYPE_AMOUNT = 57;
 
 struct Token {
     TokenType type;
+    uint32_t strLength = 0;
     const char* start;
-    uint16_t length;
+    uint32_t length;
     uint32_t line;
 
     Token() {}
-    Token(TokenType type, const char* start, uint16_t length, uint32_t line) :
-        type(type), start(start), length(length), line(line) {print();}
 
+    Token(TokenType type, const char* start, uint32_t length, uint32_t line) :
+        type(type), start(start), length(length), line(line) {}
+
+    Token(TokenType type, uint32_t strLength, const char* start, uint32_t length, uint32_t line) :
+        type(type), strLength(strLength), start(start), length(length), line(line) {}
+        
     void print(){
         printf("%.*s\n", length, start);
     }

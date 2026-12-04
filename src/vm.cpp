@@ -1,16 +1,20 @@
 #include "chunk.hpp"
 #include "fanc_common.hpp"
+#include "memory.hpp"
 #include "value.hpp"
 #include "debug.hpp"
 #include "vm.hpp"
 #include "compiler.hpp"
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
+#include <string>
 
 VM vm;
 
 static void resetStack() {
     vm.stackTop = vm.stack;
+    vm.objects = nullptr;
 }
 
 static void runtimeError(const char* format, ...) {
@@ -27,7 +31,8 @@ static void runtimeError(const char* format, ...) {
 }
 
 void freeVM(){
-    
+    vm.strings.free();
+    freeObjects();
 }
 
 void push(Value value){
@@ -45,7 +50,45 @@ static Value peek(int distance) {
 }
 
 static bool isFalsey(Value value) {
-    return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value)) || (IS_NUMBER(value) && AS_NUMBER(value) == 0.0);
+    return
+        IS_NIL(value) ||
+        (IS_BOOL(value) && !AS_BOOL(value)) ||
+        (IS_FLOAT(value) && AS_FLOAT(value) == 0.0) ||
+        (IS_INTEGER(value) && AS_INTEGER(value) == 0) ||
+        (IS_STRING(value) && AS_STRING(value) -> length == 0);
+}
+
+static void concatenate(){
+    ObjString* b = AS_STRING(pop());
+    ObjString* a = AS_STRING(pop());
+
+    uint32_t byteLength = a -> byteLength + b -> byteLength;
+    uint32_t strLength = a -> length + b -> length;
+
+    char* chars = ALLOCATE(char, byteLength + 1);
+    memcpy(chars, a -> chars, a -> length);
+    memcpy(chars + a -> length, b -> chars, b -> length);
+    chars[byteLength] = '\0';
+
+    ObjString* result = takeString(chars, byteLength, strLength);
+    push(OBJ_VAL(result));
+}
+
+static void concatenateNumber(){
+    Value vb = pop();
+    std::string b = IS_FLOAT(vb) ? std::to_string(AS_FLOAT(vb)) : std::to_string(AS_INTEGER(vb));
+    ObjString* a = AS_STRING(pop());
+
+    uint32_t byteLength = a -> byteLength + b.length();
+    uint32_t strLength = a -> length + b.length(); // numbers don't have unicode so no need to worry
+    char* chars = ALLOCATE(char, byteLength + 1);
+
+    memcpy(chars, a -> chars, a -> length);
+    memcpy(chars + a -> length, b.c_str(), b.length());
+    chars[byteLength] = '\0';
+
+    ObjString* result = takeString(chars, byteLength, strLength);
+    push(OBJ_VAL(result));
 }
 
 InterpretResult interpret(const char* source){
@@ -74,15 +117,85 @@ InterpretResult run(){
     #define READ_CONSTANT_LONG_LONG() (vm.chunk -> constants.values[(uint32_t) READ_BYTE() << 24 | \
             (uint32_t) READ_BYTE() << 16 | (uint32_t) READ_BYTE() << 8 | READ_BYTE()])
 
-    #define BINARY_OP(valueType, op) \
+    //genuine necromancy called macros
+    #define INT_OP_FLOAT(op) \
+        double b =  AS_FLOAT(pop()); \
+        int32_t a = AS_INTEGER(pop()); \
+        push(FLOAT_VAL(a op b));
+    
+    #define FLOAT_OP_INT(op) \
+        int32_t b = AS_INTEGER(pop()); \
+        double a =  AS_FLOAT(pop()); \
+        push(FLOAT_VAL(a op b));
+    
+    #define INT_OP_INT(op) \
+        int32_t b = AS_INTEGER(pop()); \
+        int32_t a = AS_INTEGER(pop()); \
+        push(INT_VAL(a op b));
+
+    #define FLOAT_OP_FLOAT(op) \
+        double b = AS_FLOAT(pop()); \
+        double a = AS_FLOAT(pop()); \
+        push(FLOAT_VAL(a op b));
+    
+    #define INT_OP_FLOAT_BOOL(op) \
+        double b =  AS_FLOAT(pop()); \
+        int32_t a = AS_INTEGER(pop()); \
+        push(BOOL_VAL(a op b));
+    
+    #define FLOAT_OP_INT_BOOL(op) \
+        int32_t b = AS_INTEGER(pop()); \
+        double a =  AS_FLOAT(pop()); \
+        push(BOOL_VAL(a op b));
+    
+    #define INT_OP_INT_BOOL(op) \
+        int32_t b = AS_INTEGER(pop()); \
+        int32_t a = AS_INTEGER(pop()); \
+        push(BOOL_VAL(a op b));
+
+    #define FLOAT_OP_FLOAT_BOOL(op) \
+        double b = AS_FLOAT(pop()); \
+        double a = AS_FLOAT(pop()); \
+        push(BOOL_VAL(a op b));
+
+    #define BINARY_OP(op) \
         do { \
-            if (!IS_NUMBER(peek(0)) || !IS_NUMBER(peek(1))) {\
+            Value vb = peek(0); \
+            Value va = peek(1); \
+            \
+            if (!IS_NUMBER(vb) || !IS_NUMBER(va)) {\
                 runtimeError("Operands must be numbers!"); \
                 return INTERPRET_RUNTIME_ERROR; \
             } \
-            double b = AS_NUMBER(pop()); \
-            double a = AS_NUMBER(pop()); \
-            push(valueType(a op b)); \
+            if (IS_FLOAT(va)) { \
+                if (IS_FLOAT(vb)) {FLOAT_OP_FLOAT(op);}\
+                else {FLOAT_OP_INT(op);} \
+            }\
+            else { \
+                if (IS_FLOAT(vb)) {INT_OP_FLOAT(op);} \
+                else {INT_OP_INT(op);} \
+            }\
+            \
+        } while (false)
+    
+    #define BINARY_OP_BOOL(op) \
+        do { \
+            Value vb = peek(0); \
+            Value va = peek(1); \
+            \
+            if (!IS_NUMBER(vb) || !IS_NUMBER(va)) {\
+                runtimeError("Operands must be numbers!"); \
+                return INTERPRET_RUNTIME_ERROR; \
+            } \
+            if (IS_FLOAT(va)) { \
+                if (IS_FLOAT(vb)) {FLOAT_OP_FLOAT_BOOL(op);}\
+                else {FLOAT_OP_INT_BOOL(op);} \
+            }\
+            else { \
+                if (IS_FLOAT(vb)) {INT_OP_FLOAT_BOOL(op);} \
+                else {INT_OP_INT_BOOL(op);} \
+            }\
+            \
         } while (false)
 
     for (;;) {
@@ -134,15 +247,32 @@ InterpretResult run(){
                 push(BOOL_VAL(valuesNotEqual(a, b)));
                 break;
             }
-            case OP_GREATER:        BINARY_OP(BOOL_VAL, >); break;
-            case OP_GREATER_EQUAL:  BINARY_OP(BOOL_VAL, >=); break;
-            case OP_LESS:           BINARY_OP(BOOL_VAL, <); break;
-            case OP_LESS_EQUAL:     BINARY_OP(BOOL_VAL, <=); break;
+            case OP_GREATER:        BINARY_OP_BOOL(>); break;
+            case OP_GREATER_EQUAL:  BINARY_OP_BOOL(>=); break;
+            case OP_LESS:           BINARY_OP_BOOL(<); break;
+            case OP_LESS_EQUAL:     BINARY_OP_BOOL(<=); break;
 
-            case OP_ADD:      BINARY_OP(NUMBER_VAL, +); break;
-            case OP_SUBTRACT: BINARY_OP(NUMBER_VAL, -); break;
-            case OP_MULTIPLY: BINARY_OP(NUMBER_VAL, *); break;
-            case OP_DIVIDE:   BINARY_OP(NUMBER_VAL, /); break;
+            case OP_ADD:      {
+
+                if (IS_STRING(peek(0)) && IS_STRING(peek(1))) {
+                    concatenate();
+                }
+                else if (IS_STRING(peek(1)) && IS_NUMBER(peek(0))){
+                    concatenateNumber();
+                }
+                else if (IS_NUMBER(peek(1))) {
+                    BINARY_OP(+);
+                }
+                else{
+                    runtimeError("Operands must be a string or two numbers!");
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+
+                break;
+            }
+            case OP_SUBTRACT: BINARY_OP(-); break;
+            case OP_MULTIPLY: BINARY_OP(*); break;
+            case OP_DIVIDE:   BINARY_OP(/); break;
 
             case OP_NOT:
                 *(vm.stackTop - 1) = BOOL_VAL(isFalsey(*(vm.stackTop - 1))); break;
@@ -150,12 +280,14 @@ InterpretResult run(){
             // equivalent to push(-pop()) but without incrementing and decrementing stackTop unnecessarily
             case OP_NEGATE: {
 
-                if (!IS_NUMBER(*(vm.stackTop - 1))){
+                if (IS_FLOAT(*(vm.stackTop - 1))) *(vm.stackTop - 1) = FLOAT_VAL(-AS_FLOAT(*(vm.stackTop - 1)));
+                else if (IS_INTEGER(*(vm.stackTop - 1))) *(vm.stackTop - 1) = INT_VAL(-AS_INTEGER(*(vm.stackTop - 1)));
+                else{
                     runtimeError("Operand must be a number!");
                     return INTERPRET_RUNTIME_ERROR;
                 }
-
-                *(vm.stackTop - 1) = NUMBER_VAL(-AS_NUMBER(*(vm.stackTop - 1))); break;}
+                break;
+            }
             case OP_RETURN: {
                 printValue(pop());
                 printf("\n");

@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <cinttypes>
 #include <cstdint>
 
 #include "chunk.hpp"
@@ -168,9 +169,20 @@ static void literal() {
     }
 }
 
-static void number() {
+static void numberFloat() {
     double value = strtod(parser.previous.start, nullptr);
-    emitConstant(NUMBER_VAL(value));
+    emitConstant(FLOAT_VAL(value));
+}
+
+static void numberInt() {
+    auto value = strtol(parser.previous.start, nullptr, 10);
+    emitConstant(INT_VAL((int32_t) value));
+}
+
+static void string() {
+    emitConstant(
+        OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2, parser.previous.strLength))
+    );
 }
 
 static void ternary() {
@@ -225,8 +237,9 @@ void initRules(){
     rules[TOKEN_LESS]          = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS_EQUAL]    = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_IDENTIFIER]    = {nullptr,     nullptr,   PREC_NONE};
-    rules[TOKEN_STRING]        = {nullptr,     nullptr,   PREC_NONE};
-    rules[TOKEN_NUMBER]        = { number,      nullptr,  PREC_NONE};
+    rules[TOKEN_STRING]        = {string,      nullptr,   PREC_NONE};
+    rules[TOKEN_NUMBER_INT]    = {numberInt,   nullptr,   PREC_NONE};
+    rules[TOKEN_NUMBER_FLOAT]  = {numberFloat, nullptr,   PREC_NONE};
     rules[TOKEN_AND]           = {nullptr,     nullptr,   PREC_AND};
     rules[TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE};

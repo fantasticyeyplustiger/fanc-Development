@@ -3,6 +3,7 @@
 
 #include "chunk.hpp"
 #include "value.hpp"
+#include "table.hpp"
 
 #define STACK_MAX 256
 
@@ -17,10 +18,14 @@ struct VM {
     uint8_t* ip = nullptr; // instruction pointer
     Value stack[STACK_MAX];
     Value* stackTop;
+    Obj* objects = nullptr;
+    Table strings;
 
     VM() { stackTop = stack; }
     VM(Chunk* chunk, uint8_t* ip) : chunk(chunk), ip(ip) {}
 };
+
+extern VM vm;
 
 void set(Value value);
 void push(Value value);

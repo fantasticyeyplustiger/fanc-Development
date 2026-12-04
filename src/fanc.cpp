@@ -6,6 +6,10 @@
 #include <string.h>
 #include <cstdio>
 
+#if defined(_WIN32) || defined(_WIN64)
+#include <windows.h>
+#endif
+
 static void repl(){
     char line[1024];
 
@@ -67,6 +71,11 @@ static void runFile(const char* path){
 }
 
 int main(int argc, const char* argv[]){
+
+    //#if defined(_WIN32) || defined(_WIN64)
+    SetConsoleOutputCP(CP_UTF8);
+    //#endif
+
     if (argc == 1){
         repl();
     }
@@ -78,7 +87,7 @@ int main(int argc, const char* argv[]){
         exit(64);
     }
 
-    //g++ fanc.cpp memory.cpp chunk.cpp debug.cpp value.cpp vm.cpp scanner.cpp compiler.cpp fanc_common.hpp -o main
+    //g++ fanc.cpp memory.cpp chunk.cpp debug.cpp value.cpp vm.cpp scanner.cpp compiler.cpp table.cpp fanc_common.hpp -o main
 
     //for (int i = 0; i < 10; i++){
     //    chunk.writeConstant(i * 3, 1);
