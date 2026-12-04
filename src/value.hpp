@@ -4,19 +4,19 @@
 #include "fanc_common.hpp"
 
 enum ObjType : uint8_t {
-    OBJ_STRING
+    OBJ_STRING,
 };
 
 struct Obj {
     ObjType type;
     struct Obj* next;
+    uint32_t hash;
 };
 
 struct ObjString : Obj {
     uint32_t length; // Amount of characters in the string.
     uint32_t byteLength; // True byte length. Accounts for UTF-8 characters.
     char* chars; // Contents of string.
-    uint32_t hash;
 };
 
 enum ValueType : uint8_t {

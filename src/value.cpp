@@ -20,7 +20,8 @@ static ObjString* allocateString(char* chars, uint32_t byteLength, uint32_t strL
     string -> byteLength = byteLength;
     string -> chars = chars;
     string -> hash = hash;
-    vm.strings.set(string, NIL_VAL);
+
+    vm.strings.set(OBJ_VAL(string), NIL_VAL);
     return string;
 }
 

@@ -9,7 +9,7 @@
 #define TABLE_MAX_LOAD 0.75
 
 struct Entry {
-    ObjString* key;
+    Value key;
     Value value;
 };
 
@@ -26,11 +26,11 @@ struct Table {
 
     void adjustCapacity(uint32_t capacity);
 
-    bool get(ObjString* key, Value* value);
+    bool get(Value key, Value* value);
 
-    bool set(ObjString* key, Value value);
+    bool set(Value key, Value value);
 
-    bool deleteEntry(ObjString* key);
+    bool deleteEntry(Value key);
     
     void reset() {count = 0; capacity = 0; entries = nullptr;}
 
