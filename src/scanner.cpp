@@ -211,11 +211,13 @@ static TokenType identifierType() {
 }
 
 static Token identifier(){
-    while (isAlpha(peek()) || isDigit(peek())) {
+    uint32_t strLength = 1; // This method is only called if there's already a valid letter
 
+    while (isAlpha(peek()) || isDigit(peek())) {
+        strLength++;
         advance();
     }
-    return makeToken(identifierType());
+    return makeStrToken(identifierType(), strLength);
 }
 
 Token scanToken(){

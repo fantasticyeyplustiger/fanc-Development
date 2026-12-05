@@ -2,6 +2,7 @@
 #define fanc_compiler
 
 #include "chunk.hpp"
+#include "scanner.hpp"
 
 enum Precedence : uint8_t {
     PREC_NONE,
@@ -26,9 +27,32 @@ struct ParseRule {
     Precedence precedence;
 };
 
+struct Local {
+    Token name;
+    uint32_t depth;
+};
+
+struct LocalArray {
+    uint32_t capacity = 0;
+    uint32_t count = 0;
+    Local* locals = nullptr;
+
+    LocalArray() = default;
+
+    void write(Local local);
+    void free(); // Frees from memory.
+    void reset() {capacity = 0; count = 0; locals = nullptr;} // Sets all values to default.
+};
+
+struct Compiler {
+    uint32_t localCount;
+    uint32_t scopeDepth;
+    LocalArray locals;
+};
+
 void compile(const char* source);
 
-bool compile(const char* source, Chunk* chunk);
+bool compile(const char* source, Chunk* chunk, Compiler* compiler);
 
 void initRules();
 #endif

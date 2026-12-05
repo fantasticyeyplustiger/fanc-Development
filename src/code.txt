@@ -1,3 +1,2 @@
 var bev = "cafe au lait";
-print bev;
-print bev;
+print bev + bev + 10;

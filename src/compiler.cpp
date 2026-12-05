@@ -8,6 +8,7 @@
 #include "fanc_common.hpp"
 #include "compiler.hpp"
 #include "scanner.hpp"
+#include "memory.hpp"
 //#include "vm.hpp"
 
 #ifdef DEBUG_PRINT_CODE
@@ -22,9 +23,28 @@ struct Parser {
 };
 
 Parser parser;
+Compiler* compiler = nullptr;
 Chunk* compilingChunk = nullptr;
 
 ParseRule rules[TOKEN_TYPE_AMOUNT] = {};
+
+
+void LocalArray::write(Local local){
+    if (capacity < count + 1){
+        int oldCapacity = capacity;
+        capacity = GROW_CAPACITY(oldCapacity);
+        locals = GROW_ARRAY(Local, locals, oldCapacity, capacity);
+    }
+
+    locals[count] = local;
+    count++;
+}
+
+void LocalArray::free(){
+    FREE_ARRAY(Local, locals, capacity);
+    reset();
+}
+
 
 static Chunk* currentChunk() {
     return compilingChunk;
@@ -112,10 +132,11 @@ static void parsePrecedence(Precedence precedence);
 static uint32_t parseVariable(const char* errorMsg);
 static void endCompiler();
 
-bool compile(const char *source, Chunk *chunk){
+bool compile(const char* source, Chunk* chunk, Compiler* vmCompiler){
     initRules();
     initScanner(source);
     compilingChunk = chunk;
+    compiler = vmCompiler;
     advance();
 
     while (!nextIs(TOKEN_EOF)) declaration();

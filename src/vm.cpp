@@ -99,8 +99,9 @@ static void concatenateNumber(){
 InterpretResult interpret(const char* source){
 
     Chunk chunk;
+    Compiler compiler;
 
-    if (!compile(source, &chunk)){
+    if (!compile(source, &chunk, &compiler)){
         chunk.free();
         return INTERPRET_COMPILE_ERROR;
     }
@@ -249,6 +250,7 @@ InterpretResult run(){
                     runtimeError("Undefined variable '%s'.", AS_STRING(key) -> chars);
                     return INTERPRET_RUNTIME_ERROR;
                 }
+                pop(); // Gets rid of "key" in stack
                 push(value);
                 break;
             }
@@ -260,6 +262,7 @@ InterpretResult run(){
                     runtimeError("Undefined variable '%s'.", AS_STRING(name) -> chars);
                     return INTERPRET_RUNTIME_ERROR;
                 }
+                pop(); // Gets rid of "key" in stack
                 push(value);
                 break;
             }
@@ -271,6 +274,7 @@ InterpretResult run(){
                     runtimeError("Undefined variable '%s'.", AS_STRING(name) -> chars);
                     return INTERPRET_RUNTIME_ERROR;
                 }
+                pop(); // Gets rid of "key" in stack
                 push(value);
                 break;
             }
@@ -348,9 +352,9 @@ InterpretResult run(){
                 break;
             }
             case OP_PRINT: {
-                printf("PRINTED\n");
                 pop().print();
                 printf("\n");
+                break;
             }
             case OP_RETURN: {
                 printf("RETURNED\n");
