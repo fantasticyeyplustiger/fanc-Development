@@ -100,20 +100,20 @@ bool valuesNotEqual(Value a, Value b){
     }
 }
 
-void printObject(Value value){
-    switch (OBJ_TYPE(value)) {
+void printObject(Obj* obj){
+    switch (obj -> type) {
         case OBJ_STRING:
-            printf("%s", AS_CSTRING(value));
+            printf("%s", (((ObjString *)(obj)) -> chars));
             break;
     }
 }
 
-void printValue(Value value){
-    switch (value.type) {
-        case VAL_BOOL: printf(AS_BOOL(value) ? "true" : "false"); break;
+void Value::print(){
+    switch (type) {
+        case VAL_BOOL: printf(as.boolean ? "true" : "false"); break;
         case VAL_NIL: printf("nil"); break;
-        case VAL_FLOAT: printf("%g", AS_FLOAT(value)); break;
-        case VAL_INTEGER: printf("%d", AS_INTEGER(value)); break;
-        case VAL_OBJ: printObject(value); break;
+        case VAL_FLOAT: printf("%g", as.floating); break;
+        case VAL_INTEGER: printf("%d", as.integer); break;
+        case VAL_OBJ: printObject(as.obj); break;
     }
 }

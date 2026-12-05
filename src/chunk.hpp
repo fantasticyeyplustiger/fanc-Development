@@ -1,8 +1,9 @@
 #ifndef fanc_chunk
 #define fanc_chunk
 
-#include "fanc_common.hpp"
+//#include "fanc_common.hpp"
 #include "value.hpp"
+#include <cstdint>
 #include <map>
 
 enum OpCode : uint8_t {
@@ -13,6 +14,9 @@ enum OpCode : uint8_t {
     OP_TRUE,
     OP_FALSE,
     OP_POP,
+    OP_GET_GLOBAL,
+    OP_GET_GLOBAL_LONG,
+    OP_GET_GLOBAL_LONG_LONG,
     OP_DEFINE_GLOBAL,
     OP_DEFINE_GLOBAL_LONG,
     OP_DEFINE_GLOBAL_LONG_LONG,
@@ -38,7 +42,7 @@ struct Chunk {
     uint32_t capacity = 0;
     uint8_t* code = nullptr; // array of bytes
     ValueArray constants;
-    std::map<uint32_t, uint16_t> lines = {};
+    std::map<uint32_t, uint32_t> lines = {};
     
     Chunk() = default;
     Chunk(uint8_t byte, uint32_t line) {write(byte, line);}
@@ -47,11 +51,9 @@ struct Chunk {
 
     void write(uint8_t byte, uint32_t line);
 
-    void writeConstant(Value value);
+    uint32_t writeConstant(Value value);
 
-    void writeConstant(Value value, uint32_t line);
-
-    uint32_t getLastAddress(); // Returns the constant that was last written.
+    uint32_t writeConstant(Value value, uint32_t line);
 
     void free();
 

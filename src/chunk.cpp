@@ -14,6 +14,7 @@ void Chunk::write(uint8_t byte){
     // Storing line numbers with Run-Length Encoding
     // If no known line number, can't use RLE
     if (lines.empty()){
+        printf("err: %d", byte);
         throw std::invalid_argument("Attempted to write to a chunk that doesn't know a line number yet!");
     }
 
@@ -31,7 +32,7 @@ void Chunk::write(uint8_t byte){
 }
 
 void Chunk::write(uint8_t byte, uint32_t line){
-    
+
     if (lines.find(line) == lines.end()){
         lines[line] = 0;
     }
@@ -41,7 +42,7 @@ void Chunk::write(uint8_t byte, uint32_t line){
     write(byte);
 }
 
-void Chunk::writeConstant(Value value){
+uint32_t Chunk::writeConstant(Value value){
     constants.write(value);
     uint32_t constant = constants.count - 1;
 
@@ -73,9 +74,11 @@ void Chunk::writeConstant(Value value){
         write(middleBottomByte);
         write(bottomByte);
     }
+
+    return constant;
 }
 
-void Chunk::writeConstant(Value value, uint32_t line){
+uint32_t Chunk::writeConstant(Value value, uint32_t line){
     constants.write(value);
     
     uint32_t constant = constants.count - 1;
@@ -108,8 +111,6 @@ void Chunk::writeConstant(Value value, uint32_t line){
         write(middleBottomByte);
         write(bottomByte);
     }
-}
 
-uint32_t Chunk::getLastAddress(){
-    return constants.count - 1;
+    return constant;
 }

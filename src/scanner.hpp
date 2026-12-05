@@ -59,7 +59,7 @@ struct Token {
         type(type), strLength(strLength), start(start), length(length), line(line) {}
         
     void print(){
-        printf("%.*s\n", length, start);
+        printf("LEXEME: %.*s, LINE: %d\n", length, start, line);
     }
 };
 

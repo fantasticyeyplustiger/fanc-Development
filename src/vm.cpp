@@ -1,5 +1,5 @@
 #include "chunk.hpp"
-#include "fanc_common.hpp"
+//#include "fanc_common.hpp"
 #include "memory.hpp"
 #include "value.hpp"
 #include "debug.hpp"
@@ -44,6 +44,10 @@ void push(Value value){
 Value pop(){
     vm.stackTop--;
     return *vm.stackTop;
+}
+
+static Value safePop() {
+    return *(vm.stackTop - 1);
 }
 
 static Value peek(int distance) {
@@ -238,6 +242,40 @@ InterpretResult run(){
 
             case OP_POP: pop(); break;
 
+            case OP_GET_GLOBAL: {
+                Value key = READ_CONSTANT();
+                Value value;
+                if (!vm.globals.get(key, &value)) {
+                    runtimeError("Undefined variable '%s'.", AS_STRING(key) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                push(value);
+                break;
+            }
+
+            case OP_GET_GLOBAL_LONG: {
+                Value name = READ_CONSTANT_LONG();
+                Value value;
+                if (!vm.globals.get(name, &value)) {
+                    runtimeError("Undefined variable '%s'.", AS_STRING(name) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                push(value);
+                break;
+            }
+
+            case OP_GET_GLOBAL_LONG_LONG: {
+                Value name = READ_CONSTANT_LONG_LONG();
+                Value value;
+                if (!vm.globals.get(name, &value)) {
+                    runtimeError("Undefined variable '%s'.", AS_STRING(name) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                push(value);
+                break;
+            }
+
+            // These keys are always set as strings
             case OP_DEFINE_GLOBAL: {
                 vm.globals.set(READ_CONSTANT(), peek(0));
                 pop();
@@ -310,10 +348,12 @@ InterpretResult run(){
                 break;
             }
             case OP_PRINT: {
-                printValue(pop());
+                printf("PRINTED\n");
+                pop().print();
                 printf("\n");
             }
             case OP_RETURN: {
+                printf("RETURNED\n");
                 return INTERPRET_OK;
             }
         }

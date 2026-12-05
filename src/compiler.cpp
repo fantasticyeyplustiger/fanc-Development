@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <cinttypes>
+//#include <cinttypes>
 #include <cstdint>
 
 #include "chunk.hpp"
@@ -8,7 +8,7 @@
 #include "fanc_common.hpp"
 #include "compiler.hpp"
 #include "scanner.hpp"
-#include "vm.hpp"
+//#include "vm.hpp"
 
 #ifdef DEBUG_PRINT_CODE
 #include "debug.hpp"
@@ -95,7 +95,7 @@ static bool nextIs(TokenType type) {
 
 static bool nextIsAny(const TokenType* types, const uint8_t length) {
     for (uint8_t i = 0; i < length; ++i) {
-        if (check(types[i])) return true;
+        if (check(types[i])) {advance(); return true;}
     }
     return false;
 }
@@ -231,9 +231,44 @@ static void string() {
     );
 }
 
+// Returns a value's address. Value is always an ObjString.
 static uint32_t identifierConstant(Token* name){
-    currentChunk() -> writeConstant(OBJ_VAL( copyString(name -> start, name -> length, name -> strLength) ));
-    return currentChunk() -> getLastAddress();
+    return currentChunk() ->
+        writeConstant(
+            OBJ_VAL(copyString(
+                name -> start,
+                name -> length,
+                name -> strLength)),
+            parser.previous.line);
+}
+
+static void namedVariable(Token name) {
+    uint32_t arg = identifierConstant(&name);
+
+    if (arg < UINT8_MAX) emitBytes(OP_GET_GLOBAL, uint8_t(arg));
+
+    else if (arg < UINT16_MAX) {
+        emitByte(OP_GET_GLOBAL_LONG);
+        emitBytes(
+            uint8_t((arg << 8) & 0xFF),
+            uint8_t(arg & 0xFF)
+        );
+    }
+
+    else [[unlikely]] {
+        emitByte(OP_GET_GLOBAL_LONG_LONG);
+        emitBytes(
+            uint8_t((arg >> 24) & 0xFF),
+            uint8_t((arg >> 16) & 0xFF),
+            uint8_t((arg >> 8)  & 0xFF),
+            uint8_t( arg & 0xFF)
+        );
+    }
+    
+}
+
+static void variable() {
+    namedVariable(parser.previous);
 }
 
 static void ternary() {
@@ -306,12 +341,12 @@ static void declaration() {
 }
 
 static void varDeclaration(){
-    uint8_t global = parseVariable("Expect variable name.");
+    uint32_t global = parseVariable("Expected variable name.");
 
     if (nextIs(TOKEN_EQUAL)) expression();
     else emitByte(OP_NIL);
 
-    consume(TOKEN_SEMICOLON, "Expected ';' after variable declaration!");
+    nextIs(TOKEN_SEMICOLON);
 
     defineVariable(global);
 }
@@ -381,7 +416,7 @@ void initRules(){
     rules[TOKEN_GREATER_EQUAL] = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS]          = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS_EQUAL]    = {nullptr,      binary,   PREC_COMPARISON};
-    rules[TOKEN_IDENTIFIER]    = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_IDENTIFIER]    = {variable,     nullptr,   PREC_NONE};
     rules[TOKEN_STRING]        = {string,      nullptr,   PREC_NONE};
     rules[TOKEN_NUMBER_INT]    = {numberInt,   nullptr,   PREC_NONE};
     rules[TOKEN_NUMBER_FLOAT]  = {numberFloat, nullptr,   PREC_NONE};

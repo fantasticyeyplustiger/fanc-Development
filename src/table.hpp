@@ -1,7 +1,7 @@
 #ifndef fanc_table
 #define fanc_table
 
-#include "fanc_common.hpp"
+//#include "fanc_common.hpp"
 #include "memory.hpp"
 #include "value.hpp"
 #include <cstdint>

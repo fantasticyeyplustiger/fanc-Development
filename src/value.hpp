@@ -1,7 +1,8 @@
 #ifndef fanc_value
 #define fanc_value
 
-#include "fanc_common.hpp"
+//#include "fanc_common.hpp"
+#include <stdint.h>
 
 enum ObjType : uint8_t {
     OBJ_STRING,
@@ -35,6 +36,8 @@ struct Value {
         double floating;
         Obj* obj;
     } as;
+
+    void print();
     
     // Very type strict. For example, if this value is 0 and &other is 0.0, returns false.
     bool operator==(const Value &other) const {
@@ -105,9 +108,5 @@ ObjString* copyString(const char* chars, uint32_t byteLength, uint32_t strLength
 bool valuesEqual(Value a, Value b);
 
 bool valuesNotEqual(Value a, Value b);
-
-void printObject(Value value);
-
-void printValue(Value value);
 
 #endif

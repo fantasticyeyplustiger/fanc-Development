@@ -6,7 +6,7 @@
 #include <windows.h>
 #endif
 
-static int lineOffset = 0;
+static uint32_t lineOffset = 0;
 static uint32_t currentLine;
 static bool sameLine = false;
 
@@ -26,7 +26,7 @@ void disassembleChunk(Chunk *chunk, const char *name){
 
     currentLine = iterator -> first; // gets key
 
-    for (int offset = 0; offset < chunk -> count;) {
+    for (uint32_t offset = 0; offset < chunk -> count;) {
         offset = disassembleInstruction(chunk, offset);
 
         if (offset - lineOffset >= (chunk -> lines[currentLine])) {
@@ -40,7 +40,7 @@ void disassembleChunk(Chunk *chunk, const char *name){
     printf("\n");
 }
 
-static int constantLongLongInstruction(const char* name, Chunk* chunk, int offset) {
+static uint32_t constantLongLongInstruction(const char* name, Chunk* chunk, uint32_t offset) {
     uint8_t topByte = chunk -> code[offset + 1];
     uint8_t middleTopByte = chunk -> code[offset + 2];
     uint8_t middleBottomByte = chunk -> code[offset + 3];
@@ -54,36 +54,36 @@ static int constantLongLongInstruction(const char* name, Chunk* chunk, int offse
     ((uint32_t) middleBottomByte << 8) | bottomByte;
 
     printf("%-12s [%d] = '", name, constant);
-    printValue(chunk -> constants.values[constant]);
+    chunk -> constants.values[constant].print();
     printf("'\n");
     return offset + 5;
 }
 
-static int constantLongInstruction(const char* name, Chunk* chunk, int offset) {
+static uint32_t constantLongInstruction(const char* name, Chunk* chunk, uint32_t offset) {
     uint8_t highByte = chunk -> code[offset + 1];
     uint8_t lowByte = chunk -> code[offset + 2];
     uint16_t constant = ((uint16_t) highByte << 8) | lowByte;
 
     printf("%-12s [%d] = '", name, constant);
-    printValue(chunk -> constants.values[constant]);
+    chunk -> constants.values[constant].print();
     printf("'\n");
     return offset + 3;
 }
 
-static int constantInstruction(const char* name, Chunk* chunk, int offset){
+static uint32_t constantInstruction(const char* name, Chunk* chunk, uint32_t offset){
     uint8_t constant = chunk -> code[offset + 1];
     printf("%-12s [%d] = '", name, constant);
-    printValue(chunk -> constants.values[constant]);
+    chunk -> constants.values[constant].print();
     printf("'\n");
     return offset + 2;
 }
 
-static int simpleInstruction(const char* name, int offset) {
+static uint32_t offset1Byte(const char* name, uint32_t offset) {
     printf("%s\n", name);
     return offset + 1;
 }
 
-int disassembleInstruction(Chunk *chunk, int offset){
+uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
 
     if (!sameLine){
         printf("%04d  %4d ", offset, currentLine);
@@ -95,62 +95,71 @@ int disassembleInstruction(Chunk *chunk, int offset){
 
     uint8_t instruction = chunk -> code[offset];
     switch (instruction) {
-        case OP_CONSTANT_LONG_LONG:
-            return constantLongLongInstruction("OP_CONSTANT_LONG_LONG", chunk, offset);
-        case OP_CONSTANT_LONG:
-            return constantLongInstruction("OP_CONSTANT_LONG", chunk, offset);
         case OP_CONSTANT:
             return constantInstruction("OP_CONSTANT", chunk, offset);
+        case OP_CONSTANT_LONG:
+            return constantLongInstruction("OP_CONSTANT_LONG", chunk, offset);
+        case OP_CONSTANT_LONG_LONG:
+            return constantLongLongInstruction("OP_CONSTANT_LONG_LONG", chunk, offset);
         
-        case OP_NIL:
-            return simpleInstruction("OP_NIL", offset);
-        case OP_TRUE:
-            return simpleInstruction("OP_TRUE", offset);
-        case OP_FALSE:
-            return simpleInstruction("OP_FALSE", offset);
+        case OP_NIL:   return offset1Byte("OP_NIL", offset);
+        case OP_TRUE:  return offset1Byte("OP_TRUE", offset);
+        case OP_FALSE: return offset1Byte("OP_FALSE", offset);
+        case OP_POP:   return offset1Byte("OP_POP", offset);
+
+        case OP_GET_GLOBAL:
+            return constantInstruction("OP_GET_GLOBAL", chunk, offset);
+        case OP_GET_GLOBAL_LONG:
+            return constantLongInstruction("OP_DEFOP_GET_GLOBAL_LONGINE_GLOBAL_LONG", chunk, offset);
+        case OP_GET_GLOBAL_LONG_LONG:
+            return constantLongLongInstruction("OP_GET_GLOBAL_LONG_LONG", chunk, offset);
         
-        case OP_POP:
-            return simpleInstruction("OP_POP", offset);
+        case OP_DEFINE_GLOBAL:
+            return constantInstruction("OP_DEFINE_GLOBAL", chunk, offset);
+        case OP_DEFINE_GLOBAL_LONG:
+            return constantLongInstruction("OP_DEFINE_GLOBAL_LONG", chunk, offset);
+        case OP_DEFINE_GLOBAL_LONG_LONG:
+            return constantLongLongInstruction("OP_DEFINE_GLOBAL_LONG_LONG", chunk, offset);
 
         case OP_EQUAL:
-            return simpleInstruction("OP_EQUAL", offset);
+            return offset1Byte("OP_EQUAL", offset);
         case OP_NOT_EQUAL:
-            return simpleInstruction("OP_NOT_EQUAL", offset);
+            return offset1Byte("OP_NOT_EQUAL", offset);
 
         case OP_GREATER:
-            return simpleInstruction("OP_GREATER", offset);
+            return offset1Byte("OP_GREATER", offset);
         case OP_GREATER_EQUAL:
-            return simpleInstruction("OP_GREATER_EQUAL", offset);
+            return offset1Byte("OP_GREATER_EQUAL", offset);
         
         case OP_LESS:
-            return simpleInstruction("OP_LESS", offset);
+            return offset1Byte("OP_LESS", offset);
         case OP_LESS_EQUAL:
-            return simpleInstruction("OP_LESS_EQUAL", offset);
+            return offset1Byte("OP_LESS_EQUAL", offset);
 
         case OP_ADD:
-            return simpleInstruction("OP_ADD", offset);
+            return offset1Byte("OP_ADD", offset);
         case OP_SUBTRACT:
-            return simpleInstruction("OP_SUBTRACT", offset);
+            return offset1Byte("OP_SUBTRACT", offset);
         case OP_MULTIPLY:
-            return simpleInstruction("OP_MULTIPLY", offset);
+            return offset1Byte("OP_MULTIPLY", offset);
         case OP_DIVIDE:
-            return simpleInstruction("OP_DIVIDE", offset);
+            return offset1Byte("OP_DIVIDE", offset);
         
         case OP_NOT:
-            return simpleInstruction("OP_NOT", offset);
+            return offset1Byte("OP_NOT", offset);
         case OP_NEGATE:
-            return simpleInstruction("OP_NEGATE", offset);
+            return offset1Byte("OP_NEGATE", offset);
         case OP_PRINT:
-            return simpleInstruction("OP_PRINT", offset);
+            return offset1Byte("OP_PRINT", offset);
         case OP_RETURN:
-            return simpleInstruction("OP_RETURN", offset);
+            return offset1Byte("OP_RETURN", offset);
         default:
             printf("Unknown opcode %d\n", instruction);
             return offset++;
     }
 }
 
-static void findOffset(Chunk* chunk, int &offset){
+static void findOffset(Chunk* chunk, uint32_t &offset){
     uint8_t instruction = chunk -> code[offset];
     switch (instruction){
         case OP_CONSTANT: offset += 2; break;
@@ -158,13 +167,13 @@ static void findOffset(Chunk* chunk, int &offset){
     }
 }
 
-int getLineAt(Chunk *chunk, int codeIndex){
+uint32_t getLineAt(Chunk *chunk, uint32_t codeIndex){
     auto iterator = chunk -> lines.begin();
 
     currentLine = iterator -> first; // gets key
     lineOffset = 0;
 
-    for (int offset = 0; offset < chunk -> count;) {
+    for (uint32_t offset = 0; offset < chunk -> count;) {
         findOffset(chunk, offset);
 
         if (offset >= codeIndex){

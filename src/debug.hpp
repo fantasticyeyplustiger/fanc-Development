@@ -4,7 +4,7 @@
 #include "chunk.hpp"
 
 void disassembleChunk(Chunk* chunk, const char* name);
-int disassembleInstruction(Chunk* chunk, int offset);
-int getLineAt(Chunk* chunk, int codeIndex);
+uint32_t disassembleInstruction(Chunk* chunk, uint32_t offset);
+uint32_t getLineAt(Chunk* chunk, uint32_t codeIndex);
 
 #endif

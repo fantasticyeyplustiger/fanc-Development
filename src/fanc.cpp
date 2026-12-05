@@ -1,6 +1,6 @@
 #include "fanc.hpp"
-#include "chunk.hpp"
-#include "debug.hpp"
+//#include "chunk.hpp"
+//#include "debug.hpp"
 #include "vm.hpp"
 #include <stdlib.h>
 #include <string.h>
@@ -62,7 +62,7 @@ static char* readFile(const char* path){
 
 static void runFile(const char* path){
     char* source = readFile(path);
-    printf("Source Code: %s", source);
+    printf("Source Code: \n%s", source);
     InterpretResult result = interpret(source);
     free(source);
 
