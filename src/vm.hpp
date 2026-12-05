@@ -20,6 +20,7 @@ struct VM {
     Value* stackTop;
     Obj* objects = nullptr;
     Table strings;
+    Table globals;
 
     VM() { stackTop = stack; }
     VM(Chunk* chunk, uint8_t* ip) : chunk(chunk), ip(ip) {}

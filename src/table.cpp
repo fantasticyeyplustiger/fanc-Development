@@ -5,10 +5,27 @@
 #include <cstring>
 
 static Entry* findEntry(Entry* entries, uint32_t capacity, Value &key){
-    uint32_t index;
+    uint32_t index = (key.type == VAL_OBJ) ? key.as.obj -> hash % capacity : 0;
+
+    Entry* tombstone = nullptr;
+
+    for (;;) {
+        Entry* entry = &entries[index];
+
+        if (IS_NIL(entry -> key)) {
+            if (IS_NIL(entry -> value)) return tombstone != nullptr ? tombstone : entry;
+            else if (tombstone == nullptr) tombstone = entry;
+        }
+
+        if (entry -> key == key) {
+            return entry;
+        }
+
+        index = (index + 1) % capacity;
+    }
 }
 
-static Entry* findEntry(Entry* entries, uint32_t capacity, ObjString* key){
+static Entry* findEntry(Entry* entries, uint32_t capacity, Obj* key){
     uint32_t index = key -> hash % capacity;
     Entry* tombstone = nullptr;
 
@@ -93,7 +110,7 @@ bool Table::deleteEntry(Value key){
     return true;
 }
 
-ObjString* Table::findString(const char *chars, uint32_t length, uint32_t hash){
+ObjString* Table::findString(const char *chars, uint32_t byteLength, uint32_t hash){
     if (count == 0) return nullptr;
 
     uint32_t index = hash % capacity;
@@ -102,13 +119,19 @@ ObjString* Table::findString(const char *chars, uint32_t length, uint32_t hash){
         if (IS_NIL(entry -> key)) {
             if (IS_NIL(entry -> value)) return nullptr;
         }
-        else if (entry -> key -> byteLength == length &&
-            entry -> key -> hash == hash &&
-            memcmp(entry -> key -> chars, chars, length) == 0){
-                return entry -> key;
-            }
+        else if (entry -> key.type == VAL_OBJ) {
+
+            ObjString* str = AS_STRING(entry -> key);
+
+            if (str -> byteLength == byteLength &&
+                str -> hash == hash &&
+                memcmp(str -> chars, chars, byteLength) == 0)
+            
+                return str;
+        }
         
         index = (index + 1) % capacity;
+        
     }
 }
 

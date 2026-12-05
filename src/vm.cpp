@@ -32,6 +32,7 @@ static void runtimeError(const char* format, ...) {
 
 void freeVM(){
     vm.strings.free();
+    vm.globals.free();
     freeObjects();
 }
 
@@ -235,6 +236,26 @@ InterpretResult run(){
             case OP_TRUE:  push(BOOL_VAL(true)); break;
             case OP_FALSE: push(BOOL_VAL(false)); break;
 
+            case OP_POP: pop(); break;
+
+            case OP_DEFINE_GLOBAL: {
+                vm.globals.set(READ_CONSTANT(), peek(0));
+                pop();
+                break;
+            }
+
+            case OP_DEFINE_GLOBAL_LONG: {
+                vm.globals.set(READ_CONSTANT_LONG(), peek(0));
+                pop();
+                break;
+            }
+
+            case OP_DEFINE_GLOBAL_LONG_LONG: {
+                vm.globals.set(READ_CONSTANT_LONG_LONG(), peek(0));
+                pop();
+                break;
+            }
+
             case OP_EQUAL: {
                 Value b = pop();
                 Value a = pop();
@@ -288,9 +309,11 @@ InterpretResult run(){
                 }
                 break;
             }
-            case OP_RETURN: {
+            case OP_PRINT: {
                 printValue(pop());
                 printf("\n");
+            }
+            case OP_RETURN: {
                 return INTERPRET_OK;
             }
         }

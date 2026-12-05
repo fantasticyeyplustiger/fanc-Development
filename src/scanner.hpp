@@ -45,7 +45,7 @@ const uint8_t TOKEN_TYPE_AMOUNT = 57;
 
 struct Token {
     TokenType type;
-    uint32_t strLength = 0;
+    uint32_t strLength = 0; // character length
     const char* start;
     uint32_t length;
     uint32_t line;

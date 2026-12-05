@@ -80,12 +80,12 @@ void Chunk::writeConstant(Value value, uint32_t line){
     
     uint32_t constant = constants.count - 1;
 
-    // less than unsigned 8 bit constants available...
+    // less than unsigned 8 bit addresses available...
     if (constant < 256) [[likely]] {
         write(OP_CONSTANT, line);
         write(constant);
     }
-    // less than unsigned 16 bit constants available...
+    // less than unsigned 16 bit addresses available...
     else if (constant < 65536) {
         write(OP_CONSTANT_LONG, line);
         uint8_t highByte = (constant >> 8) & 0xFF;
@@ -93,7 +93,7 @@ void Chunk::writeConstant(Value value, uint32_t line){
         write(highByte);
         write(lowByte);
     }
-    // less than unsigned 32 bit. i don't think you'd need this many constants but
+    // less than unsigned 32 bit. i don't think you'd need this many but
     // whatever i guess lol
     else [[unlikely]] {
         write(OP_CONSTANT_LONG_LONG, line);
@@ -108,4 +108,8 @@ void Chunk::writeConstant(Value value, uint32_t line){
         write(middleBottomByte);
         write(bottomByte);
     }
+}
+
+uint32_t Chunk::getLastAddress(){
+    return constants.count - 1;
 }

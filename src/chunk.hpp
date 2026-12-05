@@ -12,6 +12,10 @@ enum OpCode : uint8_t {
     OP_NIL,
     OP_TRUE,
     OP_FALSE,
+    OP_POP,
+    OP_DEFINE_GLOBAL,
+    OP_DEFINE_GLOBAL_LONG,
+    OP_DEFINE_GLOBAL_LONG_LONG,
     OP_EQUAL,
     OP_NOT_EQUAL,
     OP_GREATER,
@@ -24,6 +28,7 @@ enum OpCode : uint8_t {
     OP_DIVIDE,
     OP_NOT,
     OP_NEGATE,
+    OP_PRINT,
     OP_RETURN
 };
 
@@ -45,6 +50,8 @@ struct Chunk {
     void writeConstant(Value value);
 
     void writeConstant(Value value, uint32_t line);
+
+    uint32_t getLastAddress(); // Returns the constant that was last written.
 
     void free();
 

@@ -83,9 +83,33 @@ static void consume(TokenType type, const char* message){
     errorAtCurrent(message);
 }
 
+static bool check(TokenType type) { return parser.current.type == type; }
+
+static bool nextIs(TokenType type) {
+
+    if (parser.current.type != type) return false;
+
+    advance();
+    return true;
+}
+
+static bool nextIsAny(const TokenType* types, const uint8_t length) {
+    for (uint8_t i = 0; i < length; ++i) {
+        if (check(types[i])) return true;
+    }
+    return false;
+}
+
+static void declaration();
+static void varDeclaration();
+static void statement();
+static void printStatement();
+static void expressionStatement();
+
 static void expression();
 static ParseRule* getRule(TokenType type);
 static void parsePrecedence(Precedence precedence);
+static uint32_t parseVariable(const char* errorMsg);
 static void endCompiler();
 
 bool compile(const char *source, Chunk *chunk){
@@ -93,8 +117,9 @@ bool compile(const char *source, Chunk *chunk){
     initScanner(source);
     compilingChunk = chunk;
     advance();
-    expression();
-    consume(TOKEN_EOF, "Expected end of expression.");
+
+    while (!nextIs(TOKEN_EOF)) declaration();
+
     endCompiler();
     return !parser.hadError;
 }
@@ -136,6 +161,27 @@ static void endCompiler() {
         disassembleChunk(currentChunk(), "code");
     //}
     #endif
+}
+
+static void defineVariable(uint32_t global){
+
+    if (global < UINT8_MAX) emitBytes(OP_DEFINE_GLOBAL, uint8_t(global));
+
+    else if (global < UINT16_MAX) {
+        emitByte(OP_DEFINE_GLOBAL_LONG);
+        emitByte(uint8_t((global >> 8) & 0xFF));
+        emitByte(uint8_t(global & 0xFF));
+    }
+
+    else [[unlikely]] {
+        emitByte(OP_DEFINE_GLOBAL_LONG_LONG);
+        emitBytes(
+            uint8_t((global >> 24) & 0xFF),
+            uint8_t((global >> 16) & 0xFF),
+            uint8_t((global >> 8)  & 0xFF),
+            uint8_t( global & 0xFF)
+        );
+    }
 }
 
 static void binary(){
@@ -185,6 +231,11 @@ static void string() {
     );
 }
 
+static uint32_t identifierConstant(Token* name){
+    currentChunk() -> writeConstant(OBJ_VAL( copyString(name -> start, name -> length, name -> strLength) ));
+    return currentChunk() -> getLastAddress();
+}
+
 static void ternary() {
     // operator type is already known to be TERNARY
     // therefore expression before should be a condition
@@ -214,6 +265,100 @@ static void unary() {
         case TOKEN_MINUS: emitByte(OP_NEGATE); break;
         default: return; // Unreachable.
     }
+}
+
+static void expression() {
+    parsePrecedence(PREC_ASSIGNMENT);
+}
+
+static void synchronize() {
+    parser.panicMode = false;
+
+    while (parser.current.type != TOKEN_EOF) {
+        if (parser.previous.type == TOKEN_SEMICOLON) return;
+
+        switch (parser.previous.type) {
+            case TOKEN_CLASS:
+            case TOKEN_FUN:
+            case TOKEN_VAR:
+            case TOKEN_FOR:
+            case TOKEN_IF:
+            case TOKEN_WHILE:
+            case TOKEN_PRINT:
+            case TOKEN_RETURN:
+                return;
+            default:; // Does nothing
+        }
+
+        advance();
+    }
+}
+
+static void declaration() {
+
+    const TokenType declTypes[5] = {TOKEN_VAR, TOKEN_BOOL, TOKEN_INT, TOKEN_FLOAT, TOKEN_STR};
+    const TokenType* declTypesPtr = declTypes;
+
+    if (nextIsAny(declTypesPtr, 5)) varDeclaration();
+    else statement();
+
+    if (parser.panicMode) synchronize();
+}
+
+static void varDeclaration(){
+    uint8_t global = parseVariable("Expect variable name.");
+
+    if (nextIs(TOKEN_EQUAL)) expression();
+    else emitByte(OP_NIL);
+
+    consume(TOKEN_SEMICOLON, "Expected ';' after variable declaration!");
+
+    defineVariable(global);
+}
+
+static void statement() {
+    if (nextIs(TOKEN_PRINT)) printStatement();
+    else expressionStatement(); // If none of the above is true, must be an expression
+}
+
+static void expressionStatement() {
+    expression();
+    nextIs(TOKEN_SEMICOLON);
+    emitByte(OP_POP);
+}
+
+static void printStatement() {
+    expression();
+    nextIs(TOKEN_SEMICOLON); // Consumes if exists, but isn't necessary
+    emitByte(OP_PRINT);
+}
+
+static ParseRule* getRule(TokenType type) {
+    return &rules[type];
+}
+
+void parsePrecedence(Precedence precedence) {
+    advance();
+
+    ParseFn prefixRule = getRule(parser.previous.type) -> prefix;
+
+    if (prefixRule == nullptr){
+        error("Expected expression!");
+        return;
+    }
+
+    prefixRule();
+
+    while (precedence <= getRule(parser.current.type) -> precedence){
+        advance();
+        ParseFn infixRule = getRule(parser.previous.type) -> infix;
+        infixRule();
+    }
+}
+
+uint32_t parseVariable(const char* errorMsg) {
+    consume(TOKEN_IDENTIFIER, errorMsg);
+    return identifierConstant(&parser.previous);
 }
 
 void initRules(){
@@ -260,31 +405,4 @@ void initRules(){
     rules[TOKEN_WHILE]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_ERROR]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_EOF]           = {nullptr,     nullptr,   PREC_NONE};
-}
-
-static void expression() {
-    parsePrecedence(PREC_ASSIGNMENT);
-}
-
-static ParseRule* getRule(TokenType type) {
-    return &rules[type];
-}
-
-void parsePrecedence(Precedence precedence) {
-    advance();
-
-    ParseFn prefixRule = getRule(parser.previous.type) -> prefix;
-
-    if (prefixRule == nullptr){
-        error("Expected expression!");
-        return;
-    }
-
-    prefixRule();
-
-    while (precedence <= getRule(parser.current.type) -> precedence){
-        advance();
-        ParseFn infixRule = getRule(parser.previous.type) -> infix;
-        infixRule();
-    }
 }

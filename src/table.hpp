@@ -36,7 +36,7 @@ struct Table {
 
     void free() {FREE_ARRAY(Entry, entries, capacity); reset();}
 
-    ObjString* findString(const char* chars, uint32_t length, uint32_t hash);
+    ObjString* findString(const char* chars, uint32_t byteLength, uint32_t hash);
 };
 
 void tableAddAll(Table* from, Table* to);

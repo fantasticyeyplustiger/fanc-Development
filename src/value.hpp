@@ -27,7 +27,7 @@ enum ValueType : uint8_t {
     VAL_OBJ
 };
 
-typedef struct {
+struct Value {
     ValueType type;
     union {
         bool boolean;
@@ -35,7 +35,27 @@ typedef struct {
         double floating;
         Obj* obj;
     } as;
-} Value;
+    
+    // Very type strict. For example, if this value is 0 and &other is 0.0, returns false.
+    bool operator==(const Value &other) const {
+
+        if (this -> type != other.type) return false;
+
+        switch (type) {
+            case VAL_BOOL: return this -> as.boolean == other.as.boolean;
+            case VAL_INTEGER: return this -> as.integer == other.as.integer;
+            case VAL_FLOAT: return this -> as.floating == other.as.floating;
+            case VAL_OBJ: return this -> as.obj == other.as.obj;
+            default: return false;
+        }
+    }
+
+    // Very type strict. For example, if this value is 0 and &other is 0.0, returns true.
+    bool operator!=(const Value &other) const {
+        return !operator==(other);
+    }
+
+};
 
 #define IS_BOOL(value)    ((value).type == VAL_BOOL)
 #define IS_NIL(value)     ((value).type == VAL_NIL)
