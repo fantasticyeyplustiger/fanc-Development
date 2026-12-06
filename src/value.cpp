@@ -63,7 +63,7 @@ ObjString* copyString(const char* chars, uint32_t byteLength, uint32_t strLength
 
 void ValueArray::write(Value value){
     if (capacity < count + 1){
-        int oldCapacity = capacity;
+        uint32_t oldCapacity = capacity;
         capacity = GROW_CAPACITY(oldCapacity);
         values = GROW_ARRAY(Value, values, oldCapacity, capacity);
     }

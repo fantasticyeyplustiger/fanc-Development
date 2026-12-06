@@ -96,6 +96,33 @@ static void concatenateNumber(){
     push(OBJ_VAL(result));
 }
 
+// Returns true if it can't find key in vm.globals
+static bool getGlobal(const Value &key){
+    Value value;
+    if (!vm.globals.get(key, &value)) {
+        runtimeError("Undefined variable '%s'!", AS_STRING(key) -> chars);
+        return true;
+    }
+    pop(); // Gets rid of "key" in stack
+    push(value);
+    return false;
+}
+
+// Returns true if it can't find key in vm.globals
+static bool setGlobal(Value &key){
+    if (vm.globals.set(key, peek(0))) {
+        vm.globals.deleteEntry(key);
+        runtimeError("Undefined variable '%s'!", AS_STRING(key) -> chars);
+        return true;
+    }
+    return false;
+}
+
+static void defineGlobal(Value &key){
+    vm.globals.set(key, peek(0));
+    pop();
+}
+
 InterpretResult interpret(const char* source){
 
     Chunk chunk;
@@ -205,22 +232,7 @@ InterpretResult run(){
         } while (false)
 
     for (;;) {
-
-        /* 
-        #ifdef DEBUG_TRACE_EXECUTION
-            printf("         ");
-            for (Value* slot = vm.stack; slot < vm.stackTop; slot++) {
-                printf("[ ");
-                printValue(*slot);
-                printf(" ]");
-            }
-            printf("\n");
-            disassembleInstruction(vm.chunk, (int)(vm.ip - vm.chunk->code));
-        #endif
-        */
-
-        uint8_t instruction;
-        switch (instruction = READ_BYTE()) {
+        switch (uint8_t instruction = READ_BYTE()) {
             case OP_CONSTANT_LONG_LONG: {
                 Value constant = READ_CONSTANT_LONG_LONG();
                 push(constant);
@@ -241,62 +253,76 @@ InterpretResult run(){
             case OP_TRUE:  push(BOOL_VAL(true)); break;
             case OP_FALSE: push(BOOL_VAL(false)); break;
 
-            case OP_POP: pop(); break;
+            case OP_POP: vm.stackTop--; break;
+            case OP_POPN: {
+                uint8_t popAmount = READ_BYTE();
+                vm.stackTop -= popAmount;
+                break;
+            }
+            case OP_POPN_LONG: {
+                uint16_t popAmount = uint16_t(READ_BYTE() << 8) | READ_BYTE();
+                vm.stackTop -= popAmount;
+                break;
+            }
+            case OP_POPN_LONG_LONG: {
+
+                uint32_t popAmount = 
+                    uint32_t(READ_BYTE() << 24) |
+                    uint32_t(READ_BYTE() << 16) |
+                    uint32_t(READ_BYTE() <<  8) |
+                    READ_BYTE();
+                
+                vm.stackTop -= popAmount;
+                break;
+            }
+
+            case OP_GET_LOCAL: {
+                uint8_t slot = READ_BYTE();
+                push(vm.stack[slot]);
+                break;
+            }
+
+            case OP_GET_LOCAL_LONG: {
+                uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
+                
+            }
 
             case OP_GET_GLOBAL: {
-                Value key = READ_CONSTANT();
-                Value value;
-                if (!vm.globals.get(key, &value)) {
-                    runtimeError("Undefined variable '%s'.", AS_STRING(key) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                pop(); // Gets rid of "key" in stack
-                push(value);
+                if (getGlobal(READ_CONSTANT())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
 
             case OP_GET_GLOBAL_LONG: {
-                Value name = READ_CONSTANT_LONG();
-                Value value;
-                if (!vm.globals.get(name, &value)) {
-                    runtimeError("Undefined variable '%s'.", AS_STRING(name) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                pop(); // Gets rid of "key" in stack
-                push(value);
+                if (getGlobal(READ_CONSTANT_LONG())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
 
             case OP_GET_GLOBAL_LONG_LONG: {
-                Value name = READ_CONSTANT_LONG_LONG();
-                Value value;
-                if (!vm.globals.get(name, &value)) {
-                    runtimeError("Undefined variable '%s'.", AS_STRING(name) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                pop(); // Gets rid of "key" in stack
-                push(value);
+                if (getGlobal(READ_CONSTANT_LONG_LONG())) return INTERPRET_RUNTIME_ERROR;
+                break;
+            }
+
+            case OP_SET_GLOBAL: {
+                if (setGlobal(READ_CONSTANT())) return INTERPRET_RUNTIME_ERROR;
+                break;
+            }
+
+            case OP_SET_GLOBAL_LONG: {
+                if (setGlobal(READ_CONSTANT_LONG())) return INTERPRET_RUNTIME_ERROR;
+                break;
+            }
+
+            case OP_SET_GLOBAL_LONG_LONG: {
+                if (setGlobal(READ_CONSTANT_LONG_LONG())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
 
             // These keys are always set as strings
-            case OP_DEFINE_GLOBAL: {
-                vm.globals.set(READ_CONSTANT(), peek(0));
-                pop();
-                break;
-            }
+            case OP_DEFINE_GLOBAL: defineGlobal(READ_CONSTANT()); break;
 
-            case OP_DEFINE_GLOBAL_LONG: {
-                vm.globals.set(READ_CONSTANT_LONG(), peek(0));
-                pop();
-                break;
-            }
+            case OP_DEFINE_GLOBAL_LONG: defineGlobal(READ_CONSTANT_LONG()); break;
 
-            case OP_DEFINE_GLOBAL_LONG_LONG: {
-                vm.globals.set(READ_CONSTANT_LONG_LONG(), peek(0));
-                pop();
-                break;
-            }
+            case OP_DEFINE_GLOBAL_LONG_LONG: defineGlobal(READ_CONSTANT_LONG_LONG()); break;
 
             case OP_EQUAL: {
                 Value b = pop();

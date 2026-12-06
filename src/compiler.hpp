@@ -19,7 +19,9 @@ enum Precedence : uint8_t {
     PREC_PRIMARY
 };
 
-typedef void (*ParseFn)();
+#define GLOBAL_SCOPE UINT32_MAX - 1
+
+typedef void (*ParseFn)(bool canAssign);
 
 struct ParseRule {
     ParseFn prefix;
@@ -45,9 +47,10 @@ struct LocalArray {
 };
 
 struct Compiler {
-    uint32_t localCount;
     uint32_t scopeDepth;
-    LocalArray locals;
+    LocalArray localVars;
+
+    void add(Token name);
 };
 
 void compile(const char* source);

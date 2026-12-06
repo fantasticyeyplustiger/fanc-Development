@@ -110,10 +110,17 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
         case OP_GET_GLOBAL:
             return constantInstruction("OP_GET_GLOBAL", chunk, offset);
         case OP_GET_GLOBAL_LONG:
-            return constantLongInstruction("OP_DEFOP_GET_GLOBAL_LONGINE_GLOBAL_LONG", chunk, offset);
+            return constantLongInstruction("OP_GET_GLOBAL_LONG", chunk, offset);
         case OP_GET_GLOBAL_LONG_LONG:
             return constantLongLongInstruction("OP_GET_GLOBAL_LONG_LONG", chunk, offset);
         
+        case OP_SET_GLOBAL:
+            return constantInstruction("OP_SET_GLOBAL", chunk, offset);
+        case OP_SET_GLOBAL_LONG:
+            return constantLongInstruction("OP_SET_GLOBAL_LONG", chunk, offset);
+        case OP_SET_GLOBAL_LONG_LONG:
+            return constantLongLongInstruction("OP_SET_GLOBAL_LONG_LONG", chunk, offset);
+
         case OP_DEFINE_GLOBAL:
             return constantInstruction("OP_DEFINE_GLOBAL", chunk, offset);
         case OP_DEFINE_GLOBAL_LONG:

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 //#include <cinttypes>
 #include <cstdint>
+#include <string.h>
 
 #include "chunk.hpp"
 #include "debug.hpp"
@@ -43,6 +44,17 @@ void LocalArray::write(Local local){
 void LocalArray::free(){
     FREE_ARRAY(Local, locals, capacity);
     reset();
+}
+
+
+void Compiler::add(Token name){
+
+    if (localVars.count > INT32_MAX){
+        error("Too many local variables in function! Why do you need this many...?");
+        return;
+    }
+
+    localVars.write(Local{name, scopeDepth});
 }
 
 
@@ -124,6 +136,8 @@ static void declaration();
 static void varDeclaration();
 static void statement();
 static void printStatement();
+static void endScope();
+static void block();
 static void expressionStatement();
 
 static void expression();
@@ -147,6 +161,23 @@ bool compile(const char* source, Chunk* chunk, Compiler* vmCompiler){
 
 static void emitByte(uint8_t byte) {
     currentChunk() -> write(byte, parser.previous.line);
+}
+
+static void emitBytes(uint32_t bytes) {
+
+    if (bytes < UINT8_MAX) emitByte(uint8_t(bytes & 0xFF));
+
+    else if (bytes < UINT16_MAX) {
+        emitByte(uint8_t((bytes >>  8) & 0xFF));
+        emitByte(uint8_t(bytes & 0xFF));
+    }
+
+    else {
+        emitByte(uint8_t((bytes >> 24) & 0xFF));
+        emitByte(uint8_t((bytes >> 16) & 0xFF));
+        emitByte(uint8_t((bytes >>  8) & 0xFF));
+        emitByte(uint8_t(bytes & 0xFF));
+    }
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2) {
@@ -186,6 +217,8 @@ static void endCompiler() {
 
 static void defineVariable(uint32_t global){
 
+    if (compiler -> scopeDepth > 0) return; // Local variable, not global
+
     if (global < UINT8_MAX) emitBytes(OP_DEFINE_GLOBAL, uint8_t(global));
 
     else if (global < UINT16_MAX) {
@@ -205,7 +238,7 @@ static void defineVariable(uint32_t global){
     }
 }
 
-static void binary(){
+static void binary(bool canAssign){
     TokenType operatorType = parser.previous.type;
     ParseRule* rule = getRule(operatorType);
     parsePrecedence((Precedence)(rule -> precedence + 1));
@@ -227,7 +260,7 @@ static void binary(){
     }
 }
 
-static void literal() {
+static void literal(bool canAssign) {
     switch (parser.previous.type) {
         case TOKEN_FALSE: emitByte(OP_FALSE); break;
         case TOKEN_NIL:   emitByte(OP_NIL); break;
@@ -236,17 +269,17 @@ static void literal() {
     }
 }
 
-static void numberFloat() {
+static void numberFloat(bool canAssign) {
     double value = strtod(parser.previous.start, nullptr);
     emitConstant(FLOAT_VAL(value));
 }
 
-static void numberInt() {
+static void numberInt(bool canAssign) {
     auto value = strtol(parser.previous.start, nullptr, 10);
     emitConstant(INT_VAL((int32_t) value));
 }
 
-static void string() {
+static void string(bool canAssign) {
     emitConstant(
         OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2, parser.previous.strLength))
     );
@@ -263,36 +296,71 @@ static uint32_t identifierConstant(Token* name){
             parser.previous.line);
 }
 
-static void namedVariable(Token name) {
-    uint32_t arg = identifierConstant(&name);
-
-    if (arg < UINT8_MAX) emitBytes(OP_GET_GLOBAL, uint8_t(arg));
-
-    else if (arg < UINT16_MAX) {
-        emitByte(OP_GET_GLOBAL_LONG);
-        emitBytes(
-            uint8_t((arg << 8) & 0xFF),
-            uint8_t(arg & 0xFF)
-        );
+static uint32_t resolveLocal(Token* name) {
+    for (uint32_t i = compiler -> localVars.count - 1; i >= 0; i--) {
+        Local* local = &compiler -> localVars.locals[i];
+        
+        if (identifiersEqual(*name, local -> name)) return i;
     }
 
-    else [[unlikely]] {
-        emitByte(OP_GET_GLOBAL_LONG_LONG);
-        emitBytes(
-            uint8_t((arg >> 24) & 0xFF),
-            uint8_t((arg >> 16) & 0xFF),
-            uint8_t((arg >> 8)  & 0xFF),
-            uint8_t( arg & 0xFF)
-        );
+    return GLOBAL_SCOPE;
+}
+
+static void namedVariable(Token name, bool canAssign) {
+
+    uint8_t getOp, setOp;
+    uint32_t arg = resolveLocal(&name);
+
+    if (arg != GLOBAL_SCOPE){
+
+        if (arg < UINT8_MAX){
+            getOp = OP_GET_LOCAL;
+            setOp = OP_SET_LOCAL;
+        }
+        else if (arg < UINT16_MAX) {
+            getOp = OP_GET_LOCAL_LONG;
+            setOp = OP_SET_LOCAL_LONG;
+        }
+        else {
+            getOp = OP_GET_LOCAL_LONG_LONG;
+            setOp = OP_SET_LOCAL_LONG_LONG;
+        }
+    }
+
+    else {
+        arg = identifierConstant(&name);
+
+        if (arg < UINT8_MAX) {
+            getOp = OP_GET_GLOBAL;
+            setOp = OP_SET_GLOBAL;
+        }
+        else if (arg < UINT16_MAX) {
+            getOp = OP_GET_GLOBAL_LONG;
+            setOp = OP_SET_GLOBAL_LONG;
+        }
+        else {
+            getOp = OP_GET_GLOBAL_LONG_LONG;
+            setOp = OP_SET_GLOBAL_LONG_LONG;
+        }
+    }
+
+    if (canAssign && nextIs(TOKEN_EQUAL)) {
+        expression();
+        emitByte(setOp);
+        emitBytes(arg);
+    }
+    else {
+        emitByte(getOp);
+        emitBytes(arg);
     }
     
 }
 
-static void variable() {
-    namedVariable(parser.previous);
+static void variable(bool canAssign) {
+    namedVariable(parser.previous, canAssign);
 }
 
-static void ternary() {
+static void ternary(bool canAssign) {
     // operator type is already known to be TERNARY
     // therefore expression before should be a condition
     expression();
@@ -305,12 +373,12 @@ static void colon() {
     parsePrecedence(PREC_TERNARY);
 }
 
-static void grouping() {
+static void grouping(bool canAssign) {
     expression();
     consume(TOKEN_RIGHT_PAREN, "Expected ')' after expression!");
 }
 
-static void unary() {
+static void unary(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
     // Gets operand
@@ -374,6 +442,11 @@ static void varDeclaration(){
 
 static void statement() {
     if (nextIs(TOKEN_PRINT)) printStatement();
+    else if (nextIs(TOKEN_LEFT_BRACE)) {
+        compiler -> scopeDepth++;
+        block();
+        endScope();
+    }
     else expressionStatement(); // If none of the above is true, must be an expression
 }
 
@@ -381,6 +454,45 @@ static void expressionStatement() {
     expression();
     nextIs(TOKEN_SEMICOLON);
     emitByte(OP_POP);
+}
+
+static void endScope() {
+    compiler -> scopeDepth--;
+
+    uint32_t popAmount = 0;
+
+    while (compiler -> localVars.count > 0 &&
+           compiler -> localVars.locals[compiler -> localVars.count - 1].depth >
+           compiler -> scopeDepth) {
+
+            popAmount++;
+            compiler -> localVars.count--;
+
+        }
+    
+    if (popAmount == 1) emitByte(OP_POP);
+    
+    else if (popAmount < UINT8_MAX) {
+        emitBytes(
+            OP_POPN,
+            uint8_t(popAmount & 0xFF)
+        );
+    }
+
+    else {
+
+        (popAmount < UINT16_MAX) ? emitByte(OP_POPN_LONG) : emitByte(OP_POPN_LONG_LONG);
+
+        emitBytes(popAmount);
+
+    }
+}
+
+static void block() {
+    while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
+        declaration();
+    }
+    consume(TOKEN_RIGHT_BRACE, "Expected '}' after block!");
 }
 
 static void printStatement() {
@@ -403,17 +515,48 @@ void parsePrecedence(Precedence precedence) {
         return;
     }
 
-    prefixRule();
+    bool canAssign = precedence <= PREC_ASSIGNMENT;
+    prefixRule(canAssign);
 
     while (precedence <= getRule(parser.current.type) -> precedence){
         advance();
         ParseFn infixRule = getRule(parser.previous.type) -> infix;
-        infixRule();
+        infixRule(canAssign);
     }
+
+    if (canAssign && nextIs(TOKEN_EQUAL)){
+        error("Invalid assignment target!");
+    }
+}
+
+static bool identifiersEqual(const Token &a, const Token &b) {
+    if (a.length != b.length) return false;
+    return memcmp(a.start, b.start, a.length) == 0;
+}
+
+static void declareVariable() {
+    if (compiler -> scopeDepth == 0) return;
+
+    for (uint32_t i = compiler -> localVars.count - 1; i >= 0; i--) {
+        Local* local = &compiler -> localVars.locals[i];
+
+        if (local -> depth != GLOBAL_SCOPE && local -> depth > compiler -> scopeDepth) break;
+
+        if (identifiersEqual(parser.previous, local -> name)){
+            error("Already a variable with this name in this scope.");
+        }
+    }
+
+    compiler -> add(parser.previous);
+
 }
 
 uint32_t parseVariable(const char* errorMsg) {
     consume(TOKEN_IDENTIFIER, errorMsg);
+
+    declareVariable();
+    if (compiler -> scopeDepth > 0) return 0;
+
     return identifierConstant(&parser.previous);
 }
 
