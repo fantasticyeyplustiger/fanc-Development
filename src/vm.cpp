@@ -276,15 +276,22 @@ InterpretResult run(){
                 break;
             }
 
-            case OP_GET_LOCAL: {
-                uint8_t slot = READ_BYTE();
-                push(vm.stack[slot]);
+            case OP_GET_LOCAL:{
+                push(vm.stack[uint8_t(READ_BYTE() + 1)]);
                 break;
             }
 
             case OP_GET_LOCAL_LONG: {
+                READ_BYTE(); READ_BYTE();
+                break;
+            }
+
+            case OP_SET_LOCAL: vm.stack[READ_BYTE()] = peek(0); break;
+
+            case OP_SET_LOCAL_LONG: {
                 uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
-                
+                vm.stack[slot] = peek(0);
+                break;
             }
 
             case OP_GET_GLOBAL: {

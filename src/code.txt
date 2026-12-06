@@ -1,2 +1,11 @@
-var bev = "cafe au lait";
-print bev + bev + 10;
+var bev = 10;
+{
+    print bev;
+
+    var a = 20;
+    var b = 50;
+
+    print bev + a;
+
+    print a * a + b;
+}

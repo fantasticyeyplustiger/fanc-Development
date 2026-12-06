@@ -5,7 +5,7 @@
 #include "value.hpp"
 #include "table.hpp"
 
-#define STACK_MAX 256
+#define STACK_MAX 65535
 
 enum InterpretResult {
     INTERPRET_OK,
@@ -16,7 +16,7 @@ enum InterpretResult {
 struct VM {
     Chunk* chunk = nullptr; // chunk currently being read
     uint8_t* ip = nullptr; // instruction pointer
-    Value stack[STACK_MAX];
+    Value stack[10];
     Value* stackTop;
     Obj* objects = nullptr;
     Table strings;

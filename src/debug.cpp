@@ -78,6 +78,20 @@ static uint32_t constantInstruction(const char* name, Chunk* chunk, uint32_t off
     return offset + 2;
 }
 
+static uint32_t byteInstruction(const char* name, Chunk* chunk, uint32_t offset) {
+    uint8_t slot = chunk -> code[offset + 1];
+    printf("%-16s %4d\n", name, slot);
+    return offset + 2;
+}
+
+static uint32_t byteInstructionLong(const char* name, Chunk* chunk, uint32_t offset) {
+    uint8_t highByte = chunk -> code[offset + 1];
+    uint8_t lowByte = chunk -> code[offset + 2];
+    uint16_t slot = ((uint16_t) highByte << 8) | lowByte;
+    printf("%-16s %4d\n", name, slot);
+    return offset + 3;
+}
+
 static uint32_t offset1Byte(const char* name, uint32_t offset) {
     printf("%s\n", name);
     return offset + 1;
@@ -106,6 +120,16 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
         case OP_TRUE:  return offset1Byte("OP_TRUE", offset);
         case OP_FALSE: return offset1Byte("OP_FALSE", offset);
         case OP_POP:   return offset1Byte("OP_POP", offset);
+
+        case OP_POPN:  return constantInstruction("OP_POPN", chunk, offset);
+        case OP_POPN_LONG:  return constantLongInstruction("OP_POPN_LONG", chunk, offset);
+        case OP_POPN_LONG_LONG:  return constantLongLongInstruction("OP_POPN_LONG_LONG", chunk, offset);
+
+        case OP_GET_LOCAL: return byteInstruction("OP_GET_LOCAL", chunk, offset);
+        case OP_GET_LOCAL_LONG: return byteInstructionLong("OP_GET_LOCAL_LONG", chunk, offset);
+
+        case OP_SET_LOCAL: return byteInstruction("OP_SET_LOCAL", chunk, offset);
+        case OP_SET_LOCAL_LONG: return byteInstructionLong("OP_SET_LOCAL_LONG", chunk, offset);
 
         case OP_GET_GLOBAL:
             return constantInstruction("OP_GET_GLOBAL", chunk, offset);

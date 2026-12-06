@@ -87,7 +87,7 @@ int main(int argc, const char* argv[]){
         exit(64);
     }
 
-    //g++ fanc.cpp memory.cpp chunk.cpp debug.cpp value.cpp vm.cpp scanner.cpp compiler.cpp table.cpp fanc_common.hpp -o main
+    //g++ fanc.cpp memory.cpp chunk.cpp debug.cpp value.cpp vm.cpp scanner.cpp compiler.cpp table.cpp -o main
 
     //for (int i = 0; i < 10; i++){
     //    chunk.writeConstant(i * 3, 1);

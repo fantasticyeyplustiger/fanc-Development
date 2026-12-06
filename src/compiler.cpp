@@ -30,34 +30,6 @@ Chunk* compilingChunk = nullptr;
 ParseRule rules[TOKEN_TYPE_AMOUNT] = {};
 
 
-void LocalArray::write(Local local){
-    if (capacity < count + 1){
-        int oldCapacity = capacity;
-        capacity = GROW_CAPACITY(oldCapacity);
-        locals = GROW_ARRAY(Local, locals, oldCapacity, capacity);
-    }
-
-    locals[count] = local;
-    count++;
-}
-
-void LocalArray::free(){
-    FREE_ARRAY(Local, locals, capacity);
-    reset();
-}
-
-
-void Compiler::add(Token name){
-
-    if (localVars.count > INT32_MAX){
-        error("Too many local variables in function! Why do you need this many...?");
-        return;
-    }
-
-    localVars.write(Local{name, scopeDepth});
-}
-
-
 static Chunk* currentChunk() {
     return compilingChunk;
 }
@@ -89,6 +61,24 @@ static void error(const char* message) {
 
 static void errorAtCurrent(const char* message) {
     errorAt(&parser.current, message);
+}
+
+void Compiler::add(Token name){
+
+    if (count >= UINT16_MAX){
+        error("Too many local variables in function!");
+        return;
+    }
+
+    std::string varName = std::string(name.start);
+
+    varName.resize(name.strLength);
+
+    Local* local = &compiler -> locals[compiler -> count++];
+
+    local -> name = varName;
+    local -> depth = -1;
+    local -> location = count;
 }
 
 static void advance() {
@@ -215,9 +205,18 @@ static void endCompiler() {
     #endif
 }
 
+static void markInitialized() {
+    if (compiler -> count == 0) compiler -> locals[compiler -> count].depth = compiler -> scopeDepth;
+    else compiler -> locals[compiler -> count - 1].depth = compiler -> scopeDepth;
+}
+
 static void defineVariable(uint32_t global){
 
-    if (compiler -> scopeDepth > 0) return; // Local variable, not global
+    // Local variable, not global
+    if (compiler -> scopeDepth > 0) {
+        markInitialized();
+        return;
+    }
 
     if (global < UINT8_MAX) emitBytes(OP_DEFINE_GLOBAL, uint8_t(global));
 
@@ -296,34 +295,62 @@ static uint32_t identifierConstant(Token* name){
             parser.previous.line);
 }
 
-static uint32_t resolveLocal(Token* name) {
-    for (uint32_t i = compiler -> localVars.count - 1; i >= 0; i--) {
-        Local* local = &compiler -> localVars.locals[i];
-        
-        if (identifiersEqual(*name, local -> name)) return i;
+static bool identifiersEqual(const Token &a, const std::string b) {
+    if (a.length != b.length()) return false;
+
+    auto aStr = std::string(a.start);
+
+    aStr.resize(a.strLength);
+
+    return aStr == b;
+}
+
+static int32_t resolveLocal(Token &name) {
+
+    auto aStr = std::string(name.start);
+
+    aStr.resize(name.strLength);
+
+    auto it = compiler -> localMap.find(aStr);
+
+    // If it's in localMap, it's already resolved.
+    if (it != compiler -> localMap.end()) {
+        return it -> second.location;
     }
 
-    return GLOBAL_SCOPE;
+    if (compiler -> count == 0) return -1; // No local variables
+
+    for (int32_t i = compiler -> count - 1; i >= 0; --i) {
+        Local* local = &compiler -> locals[i];
+            
+        if (identifiersEqual(name, local -> name)) {
+
+            if (local -> depth == -1)
+                error("Can't read local variable in its own initializer!");
+
+            local -> location = i;
+            compiler -> localMap.insert({local -> name, *local});
+            return i;
+        }
+    }
+
+    return -1;
 }
 
 static void namedVariable(Token name, bool canAssign) {
 
     uint8_t getOp, setOp;
-    uint32_t arg = resolveLocal(&name);
+    int32_t arg = resolveLocal(name);
 
-    if (arg != GLOBAL_SCOPE){
+    if (arg != -1){
 
         if (arg < UINT8_MAX){
             getOp = OP_GET_LOCAL;
             setOp = OP_SET_LOCAL;
         }
-        else if (arg < UINT16_MAX) {
+        else {
             getOp = OP_GET_LOCAL_LONG;
             setOp = OP_SET_LOCAL_LONG;
-        }
-        else {
-            getOp = OP_GET_LOCAL_LONG_LONG;
-            setOp = OP_SET_LOCAL_LONG_LONG;
         }
     }
 
@@ -461,13 +488,17 @@ static void endScope() {
 
     uint32_t popAmount = 0;
 
-    while (compiler -> localVars.count > 0 &&
-           compiler -> localVars.locals[compiler -> localVars.count - 1].depth >
+    while (compiler -> count > 0 &&
+           compiler -> locals[compiler -> count - 1].depth >
            compiler -> scopeDepth) {
 
             popAmount++;
-            compiler -> localVars.count--;
+            compiler -> count--;
 
+            std::string key = compiler -> locals[compiler -> count].name;
+            auto remove = compiler -> localMap.find(key);
+
+            compiler -> localMap.erase(remove);
         }
     
     if (popAmount == 1) emitByte(OP_POP);
@@ -529,21 +560,18 @@ void parsePrecedence(Precedence precedence) {
     }
 }
 
-static bool identifiersEqual(const Token &a, const Token &b) {
-    if (a.length != b.length) return false;
-    return memcmp(a.start, b.start, a.length) == 0;
-}
-
 static void declareVariable() {
     if (compiler -> scopeDepth == 0) return;
 
-    for (uint32_t i = compiler -> localVars.count - 1; i >= 0; i--) {
-        Local* local = &compiler -> localVars.locals[i];
+    if (compiler -> count != 0){
+        for (int32_t i = compiler -> count - 1; i >= 0; i--) {
+            Local* local = &compiler -> locals[i];
 
-        if (local -> depth != GLOBAL_SCOPE && local -> depth > compiler -> scopeDepth) break;
+            if (local -> depth != -1 && local -> depth > compiler -> scopeDepth) break;
 
-        if (identifiersEqual(parser.previous, local -> name)){
-            error("Already a variable with this name in this scope.");
+            if (identifiersEqual(parser.previous, local -> name)){
+                error("Already a variable with this name in this scope.");
+            }
         }
     }
 
