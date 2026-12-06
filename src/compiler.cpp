@@ -304,13 +304,8 @@ static bool identifiersEqual(const Token &a, const std::string b) {
     return aStr == b;
 }
 
-static bool existsInGlobals(Token name) {
-
-    Value* dummy;
-    
-    Value key = OBJ_VAL(copyString(name.start, name.length, name.strLength));
-
-    return vm.globals.get(key, dummy);
+inline static bool existsInGlobals(std::string name) {
+    return compiler -> globals.find(name) != compiler -> globals.end();
 }
 
 static int32_t resolveLocal(Token &name) {
@@ -333,7 +328,7 @@ static int32_t resolveLocal(Token &name) {
             
         if (identifiersEqual(name, local -> name)) {
 
-            if (local -> depth == -1 && !existsInGlobals(name))
+            if (local -> depth == -1 && !existsInGlobals(local -> name))
                 error("Can't read local variable in its own initializer!");
 
             local -> location = i;
@@ -570,7 +565,15 @@ void parsePrecedence(Precedence precedence) {
 }
 
 static void declareVariable() {
-    if (compiler -> scopeDepth == 0) return;
+    if (compiler -> scopeDepth == 0) {
+
+        std::string name = parser.previous.start;
+        name.resize(parser.previous.length);
+
+        compiler -> globals.insert(name);
+
+        return;
+    }
 
     // If it does equal zero, no local variables yet
     // Process can be skipped
@@ -588,8 +591,11 @@ static void declareVariable() {
 
     compiler -> add(parser.previous);
 
+    std::string name = parser.previous.start;
+    name.resize(parser.previous.length);
+
     // Initialized early if value already exists in globals
-    if (existsInGlobals(parser.previous))
+    if (existsInGlobals(name))
         compiler -> locals[compiler -> count - 1].depth = compiler -> scopeDepth;
 
 }
@@ -644,6 +650,12 @@ void initRules(){
     rules[TOKEN_THIS]          = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_TRUE]          = {literal,     nullptr,   PREC_NONE};
     rules[TOKEN_VAR]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_FLOAT]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_INT]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_STR]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_BOOL]          = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_CONST]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_FINAL]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_WHILE]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_ERROR]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_EOF]           = {nullptr,     nullptr,   PREC_NONE};

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <chrono>
 
 VM vm;
 
@@ -125,22 +126,42 @@ static void defineGlobal(Value &key){
 
 InterpretResult interpret(const char* source){
 
+    #define TIME() (std::chrono::steady_clock::now())
+
     Chunk chunk;
     Compiler compiler;
+
+    auto compileStart = TIME();
 
     if (!compile(source, &chunk, &compiler)){
         chunk.free();
         return INTERPRET_COMPILE_ERROR;
     }
 
+    auto compileEnd = TIME();
+    auto compileElapsed = compileEnd - compileStart;
+
     vm.chunk = &chunk;
     vm.ip = vm.chunk -> code;
 
+    auto runStart = TIME();
+
     InterpretResult result = run();
+
+    auto runEnd = TIME();
+    auto runElapsed = runEnd - runStart;
+
+    auto compileElapsedMs = std::chrono::duration_cast<std::chrono::microseconds>(compileElapsed).count();
+    auto runElapsedMs = std::chrono::duration_cast<std::chrono::microseconds>(runElapsed).count();
+
+    printf("Compile Time: %d us\nRun Time: %d us", compileElapsedMs, runElapsedMs);
+
 
     chunk.free();
 
     return result;
+
+    #undef TIME
 }
 
 InterpretResult run(){
@@ -282,15 +303,16 @@ InterpretResult run(){
             }
 
             case OP_GET_LOCAL_LONG: {
-                READ_BYTE(); READ_BYTE();
+                uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
+                push(vm.stack[slot + 1]);
                 break;
             }
 
-            case OP_SET_LOCAL: vm.stack[READ_BYTE()] = peek(0); break;
+            case OP_SET_LOCAL: vm.stack[READ_BYTE() + 1] = peek(0); break;
 
             case OP_SET_LOCAL_LONG: {
                 uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
-                vm.stack[slot] = peek(0);
+                vm.stack[slot + 1] = peek(0);
                 break;
             }
 

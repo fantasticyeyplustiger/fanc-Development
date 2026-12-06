@@ -7,6 +7,7 @@
 #include "vm.hpp"
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 #include <unordered_map>
 
 enum Precedence : uint8_t {
@@ -45,8 +46,8 @@ struct Compiler {
     int16_t scopeDepth = 0;
 
     std::unordered_map<std::string, uint16_t> localMap;
+    std::unordered_set<std::string> globals;
     Local locals[INT16_MAX];
-    Table globals;
 
     Compiler() {
         localMap.reserve(UINT8_MAX);
