@@ -1,15 +1,14 @@
 #include <stdio.h>
 #include <stdlib.h>
-//#include <cinttypes>
 #include <cstdint>
-#include <string.h>
 
 #include "chunk.hpp"
 #include "debug.hpp"
 #include "fanc_common.hpp"
 #include "compiler.hpp"
 #include "scanner.hpp"
-#include "memory.hpp"
+#include "value.hpp"
+#include "vm.hpp"
 //#include "vm.hpp"
 
 #ifdef DEBUG_PRINT_CODE
@@ -39,7 +38,7 @@ static void errorAt(Token* token, const char* message){
     if (parser.panicMode) return;
 
     parser.panicMode = true;
-    fprintf(stderr, "[line %d] Error", token -> line);
+    fprintf(stderr, "[Line %d] Error", token -> line);
 
     if (token -> type == TOKEN_EOF) {
         fprintf(stderr, " at end");
@@ -305,6 +304,15 @@ static bool identifiersEqual(const Token &a, const std::string b) {
     return aStr == b;
 }
 
+static bool existsInGlobals(Token name) {
+
+    Value* dummy;
+    
+    Value key = OBJ_VAL(copyString(name.start, name.length, name.strLength));
+
+    return vm.globals.get(key, dummy);
+}
+
 static int32_t resolveLocal(Token &name) {
 
     auto aStr = std::string(name.start);
@@ -315,7 +323,7 @@ static int32_t resolveLocal(Token &name) {
 
     // If it's in localMap, it's already resolved.
     if (it != compiler -> localMap.end()) {
-        return it -> second.location;
+        return it -> second;
     }
 
     if (compiler -> count == 0) return -1; // No local variables
@@ -325,11 +333,11 @@ static int32_t resolveLocal(Token &name) {
             
         if (identifiersEqual(name, local -> name)) {
 
-            if (local -> depth == -1)
+            if (local -> depth == -1 && !existsInGlobals(name))
                 error("Can't read local variable in its own initializer!");
 
             local -> location = i;
-            compiler -> localMap.insert({local -> name, *local});
+            compiler -> localMap.insert({local -> name, i});
             return i;
         }
     }
@@ -495,6 +503,7 @@ static void endScope() {
             popAmount++;
             compiler -> count--;
 
+            // free dangling pointers in localMap
             std::string key = compiler -> locals[compiler -> count].name;
             auto remove = compiler -> localMap.find(key);
 
@@ -563,6 +572,8 @@ void parsePrecedence(Precedence precedence) {
 static void declareVariable() {
     if (compiler -> scopeDepth == 0) return;
 
+    // If it does equal zero, no local variables yet
+    // Process can be skipped
     if (compiler -> count != 0){
         for (int32_t i = compiler -> count - 1; i >= 0; i--) {
             Local* local = &compiler -> locals[i];
@@ -576,6 +587,10 @@ static void declareVariable() {
     }
 
     compiler -> add(parser.previous);
+
+    // Initialized early if value already exists in globals
+    if (existsInGlobals(parser.previous))
+        compiler -> locals[compiler -> count - 1].depth = compiler -> scopeDepth;
 
 }
 

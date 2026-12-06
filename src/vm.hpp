@@ -16,7 +16,7 @@ enum InterpretResult {
 struct VM {
     Chunk* chunk = nullptr; // chunk currently being read
     uint8_t* ip = nullptr; // instruction pointer
-    Value stack[10];
+    Value stack[STACK_MAX];
     Value* stackTop;
     Obj* objects = nullptr;
     Table strings;

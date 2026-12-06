@@ -3,6 +3,8 @@
 
 #include "chunk.hpp"
 #include "scanner.hpp"
+#include "table.hpp"
+#include "vm.hpp"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -42,8 +44,9 @@ struct Compiler {
     uint16_t count = 0;
     int16_t scopeDepth = 0;
 
-    std::unordered_map<std::string, Local> localMap;
-    Local locals[8];
+    std::unordered_map<std::string, uint16_t> localMap;
+    Local locals[INT16_MAX];
+    Table globals;
 
     Compiler() {
         localMap.reserve(UINT8_MAX);
