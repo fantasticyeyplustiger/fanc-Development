@@ -123,6 +123,7 @@ static bool nextIsAny(const TokenType* types, const uint8_t length) {
 
 static void declaration();
 static void varDeclaration();
+static void constDeclaration();
 static void statement();
 static void printStatement();
 static void endScope();
@@ -454,13 +455,26 @@ static void declaration() {
     const TokenType* declTypesPtr = declTypes;
 
     if (nextIsAny(declTypesPtr, 5)) varDeclaration();
+    else if (nextIs(TOKEN_CONST)) constDeclaration();
     else statement();
 
     if (parser.panicMode) synchronize();
 }
 
+static void constDeclaration(){
+    uint32_t global = parseVariable("Expected constant name!");
+
+    if (nextIs(TOKEN_EQUAL)) expression();
+    else error("Constant must be initialized!");
+
+    nextIs(TOKEN_SEMICOLON);
+
+    compiler -> constants.insert(global);
+    defineVariable(global);
+}
+
 static void varDeclaration(){
-    uint32_t global = parseVariable("Expected variable name.");
+    uint32_t global = parseVariable("Expected variable name!");
 
     if (nextIs(TOKEN_EQUAL)) expression();
     else emitByte(OP_NIL);

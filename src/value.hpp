@@ -4,6 +4,12 @@
 //#include "fanc_common.hpp"
 #include <stdint.h>
 
+enum AccessFlag : uint8_t {
+    ACC_AVAILABLE,
+    ACC_FINAL,
+    ACC_CONST
+};
+
 enum ObjType : uint8_t {
     OBJ_STRING,
 };
@@ -30,6 +36,8 @@ enum ValueType : uint8_t {
 
 struct Value {
     ValueType type;
+    AccessFlag settable = ACC_AVAILABLE;
+
     union {
         bool boolean;
         int32_t integer;
@@ -72,11 +80,11 @@ struct Value {
 #define AS_INTEGER(value) ((value).as.integer)
 #define AS_OBJ(value)     ((value).as.obj)
 
-#define BOOL_VAL(value)   ((Value){VAL_BOOL, {.boolean = value}})
-#define NIL_VAL           ((Value){VAL_NIL, {.integer = 0}})
-#define INT_VAL(value)    ((Value){VAL_INTEGER, {.integer = value}})
-#define FLOAT_VAL(value)  ((Value){VAL_FLOAT, {.floating = value}})
-#define OBJ_VAL(value)    ((Value){VAL_OBJ, {.obj = value}})
+#define BOOL_VAL(value)   ((Value){VAL_BOOL, ACC_AVAILABLE, {.boolean = value}})
+#define NIL_VAL           ((Value){VAL_NIL, ACC_AVAILABLE, {.integer = 0}})
+#define INT_VAL(value)    ((Value){VAL_INTEGER, ACC_AVAILABLE, {.integer = value}})
+#define FLOAT_VAL(value)  ((Value){VAL_FLOAT, ACC_AVAILABLE, {.floating = value}})
+#define OBJ_VAL(value)    ((Value){VAL_OBJ, ACC_AVAILABLE, {.obj = value}})
 
 #define OBJ_TYPE(value)   (AS_OBJ(value) -> type)
 

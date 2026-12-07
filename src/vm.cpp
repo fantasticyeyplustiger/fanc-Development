@@ -109,8 +109,17 @@ static bool getGlobal(const Value &key){
     return false;
 }
 
-// Returns true if it can't find key in vm.globals
+// Returns true if it can't find key in vm.globals or key is not allowed to be set
 static bool setGlobal(Value &key){
+    if (key.settable == ACC_CONST) {
+        runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
+        return true;
+    }
+
+    // let's you initialize but not assign
+    // if assigned nil then just ignore
+    if (key.settable == ACC_FINAL && (IS_NIL(key) && !IS_NIL(peek(0)))) key.settable = ACC_CONST;
+
     if (vm.globals.set(key, peek(0))) {
         vm.globals.deleteEntry(key);
         runtimeError("Undefined variable '%s'!", AS_STRING(key) -> chars);

@@ -2,7 +2,6 @@ var bev = 10;
 
 {
     var bev = bev + 2
-
     print bev
 
     var a = 20
