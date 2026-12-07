@@ -124,6 +124,7 @@ static bool nextIsAny(const TokenType* types, const uint8_t length) {
 static void declaration();
 static void varDeclaration();
 static void constDeclaration();
+static void letDeclaration();
 static void statement();
 static void printStatement();
 static void endScope();
@@ -318,9 +319,8 @@ static int32_t resolveLocal(Token &name) {
     auto it = compiler -> localMap.find(aStr);
 
     // If it's in localMap, it's already resolved.
-    if (it != compiler -> localMap.end()) {
+    if (it != compiler -> localMap.end())
         return it -> second;
-    }
 
     if (compiler -> count == 0) return -1; // No local variables
 
@@ -329,8 +329,18 @@ static int32_t resolveLocal(Token &name) {
             
         if (identifiersEqual(name, local -> name)) {
 
-            if (local -> depth == -1 && !existsInGlobals(local -> name))
-                error("Can't read local variable in its own initializer!");
+            bool exists;
+
+            if (local -> depth == -1) {
+
+                if (existsInGlobals(local -> name)) {
+                    local -> location = i;
+                    compiler -> localMap.insert({local -> name, i});
+                    return -1; // If depth is -1, variable hasn't been initialized yet.
+                }
+                else
+                    error("Can't read local variable in its own initializer!");
+            }
 
             local -> location = i;
             compiler -> localMap.insert({local -> name, i});
@@ -345,8 +355,9 @@ static void namedVariable(Token name, bool canAssign) {
 
     uint8_t getOp, setOp;
     int32_t arg = resolveLocal(name);
+    bool isLocal = arg != -1;
 
-    if (arg != -1){
+    if (isLocal){
 
         if (arg < UINT8_MAX){
             getOp = OP_GET_LOCAL;
@@ -376,6 +387,19 @@ static void namedVariable(Token name, bool canAssign) {
     }
 
     if (canAssign && nextIs(TOKEN_EQUAL)) {
+
+        if (isLocal && compiler -> localConstants.find(arg) != compiler -> localConstants.end())
+            error("Cannot assign another value to a constant!");
+        
+        else {
+            std::string strName = name.start;
+            strName.resize(name.length);
+
+            if (compiler -> globalConstants.find(strName) != compiler -> globalConstants.end())
+                error("Cannot assign another value to a constant!");
+        }
+        
+
         expression();
         emitByte(setOp);
         emitBytes(arg);
@@ -428,6 +452,7 @@ static void expression() {
 
 static void synchronize() {
     parser.panicMode = false;
+    return;
 
     while (parser.current.type != TOKEN_EOF) {
         if (parser.previous.type == TOKEN_SEMICOLON) return;
@@ -454,7 +479,10 @@ static void declaration() {
     const TokenType declTypes[5] = {TOKEN_VAR, TOKEN_BOOL, TOKEN_INT, TOKEN_FLOAT, TOKEN_STR};
     const TokenType* declTypesPtr = declTypes;
 
+    //bool finalFlag = nextIs(TOKEN_FINAL);
+
     if (nextIsAny(declTypesPtr, 5)) varDeclaration();
+    //else if (nextIs(TOKEN_LET)) letDeclaration();
     else if (nextIs(TOKEN_CONST)) constDeclaration();
     else statement();
 
@@ -463,13 +491,26 @@ static void declaration() {
 
 static void constDeclaration(){
     uint32_t global = parseVariable("Expected constant name!");
+    std::string name = parser.previous.start;
+    name.resize(parser.previous.length);
 
     if (nextIs(TOKEN_EQUAL)) expression();
     else error("Constant must be initialized!");
 
     nextIs(TOKEN_SEMICOLON);
 
-    compiler -> constants.insert(global);
+    compiler -> globalConstants.insert(name);
+    defineVariable(global);
+}
+
+static void letDeclaration(){
+    uint32_t global = parseVariable("Expected variable name!");
+
+    if (nextIs(TOKEN_EQUAL)) expression();
+    else error("Let must be initialized!");
+
+    nextIs(TOKEN_SEMICOLON);
+
     defineVariable(global);
 }
 
@@ -597,21 +638,12 @@ static void declareVariable() {
 
             if (local -> depth != -1 && local -> depth > compiler -> scopeDepth) break;
 
-            if (identifiersEqual(parser.previous, local -> name)){
+            if (identifiersEqual(parser.previous, local -> name))
                 error("Already a variable with this name in this scope.");
-            }
         }
     }
 
     compiler -> add(parser.previous);
-
-    std::string name = parser.previous.start;
-    name.resize(parser.previous.length);
-
-    // Initialized early if value already exists in globals
-    if (existsInGlobals(name))
-        compiler -> locals[compiler -> count - 1].depth = compiler -> scopeDepth;
-
 }
 
 uint32_t parseVariable(const char* errorMsg) {

@@ -47,6 +47,10 @@ Value pop(){
     return *vm.stackTop;
 }
 
+inline void pop(uint32_t n){
+    vm.stackTop -= n;
+}
+
 static Value safePop() {
     return *(vm.stackTop - 1);
 }
@@ -131,6 +135,7 @@ static bool setGlobal(Value &key){
 static void defineGlobal(Value &key){
     vm.globals.set(key, peek(0));
     pop();
+    pop(); //pop both key and value from stack
 }
 
 InterpretResult interpret(const char* source){
@@ -286,12 +291,12 @@ InterpretResult run(){
             case OP_POP: vm.stackTop--; break;
             case OP_POPN: {
                 uint8_t popAmount = READ_BYTE();
-                vm.stackTop -= popAmount;
+                pop(popAmount);
                 break;
             }
             case OP_POPN_LONG: {
                 uint16_t popAmount = uint16_t(READ_BYTE() << 8) | READ_BYTE();
-                vm.stackTop -= popAmount;
+                pop(popAmount);
                 break;
             }
             case OP_POPN_LONG_LONG: {
@@ -302,18 +307,18 @@ InterpretResult run(){
                     uint32_t(READ_BYTE() <<  8) |
                     READ_BYTE();
                 
-                vm.stackTop -= popAmount;
+                pop(popAmount);
                 break;
             }
 
             case OP_GET_LOCAL:{
-                push(vm.stack[uint8_t(READ_BYTE() + 1)]);
+                push(vm.stack[uint8_t(READ_BYTE())]);
                 break;
             }
 
             case OP_GET_LOCAL_LONG: {
                 uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
-                push(vm.stack[slot + 1]);
+                push(vm.stack[slot]);
                 break;
             }
 

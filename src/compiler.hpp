@@ -39,7 +39,6 @@ struct Local {
     std::string name;
     int16_t depth;
     uint16_t location;
-    AccessFlag settable = ACC_AVAILABLE;
 };
 
 struct Compiler {
@@ -48,7 +47,8 @@ struct Compiler {
 
     std::unordered_map<std::string, uint16_t> localMap;
     std::unordered_set<std::string> globals;
-    std::unordered_set<uint32_t> constants;
+    std::unordered_set<uint16_t> localConstants;
+    std::unordered_set<std::string> globalConstants;
     Local locals[INT16_MAX];
 
     Compiler() {

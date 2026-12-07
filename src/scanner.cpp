@@ -149,7 +149,14 @@ static TokenType identifierType() {
     switch (scanner.start[0]) {
         case 'a': return checkKeyword(1, 2, "nd", TOKEN_AND);
         case 'b': return checkKeyword(1, 3, "ool", TOKEN_BOOL);
-        case 'c': return checkKeyword(1, 4, "lass", TOKEN_CLASS);
+        case 'c': {
+            if (scanner.current - scanner.start > 1) {
+                switch (scanner.start[1]) {
+                    case 'l': return checkKeyword(2, 3, "ass", TOKEN_CLASS);
+                    case 'o': return checkKeyword(2, 3, "nst", TOKEN_CONST);
+                }
+            }
+        }
         case 'e': {
             if (scanner.current - scanner.start > 1) {
                 if (scanner.start[1] == 'l' && scanner.current - scanner.start > 2) {
@@ -165,6 +172,8 @@ static TokenType identifierType() {
             if (scanner.current - scanner.start > 1) {
                 switch (scanner.start[1]) {
                     case 'a': return checkKeyword(2, 3, "lse", TOKEN_FALSE);
+                    // uncomment when able to use Definite Assignment
+                    //case 'i': return checkKeyword(2, 3, "nal", TOKEN_FINAL);
                     case 'o': return checkKeyword(2, 1, "r", TOKEN_FOR);
                     case 'u': return checkKeyword(2, 1, "n", TOKEN_FUN);
                     case 'l': return checkKeyword(2, 3, "oat", TOKEN_FLOAT);
@@ -181,6 +190,8 @@ static TokenType identifierType() {
             }
             break;
         }
+        // uncomment once type inference is available
+        //case 'l': return checkKeyword(1, 2, "et", TOKEN_LET);
         case 'n': return checkKeyword(1, 2, "il", TOKEN_NIL);
         case 'o': return checkKeyword(1, 1, "r", TOKEN_OR);
         case 'p': return checkKeyword(1, 4, "rint", TOKEN_PRINT);
