@@ -1,5 +1,5 @@
 {
-  "clangd.arguments": ["C:/msys64/ucrt64/bin/g++.exe"],
+  "clangd.arguments": [],
   "explorer.autoReveal": false,
   "files.exclude": {
     "*.pdb": true,

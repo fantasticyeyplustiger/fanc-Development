@@ -257,15 +257,15 @@ Token scanToken(){
 
         case '-': {
             switch (peek()){
-                case '=': return makeToken(TOKEN_MINUS_EQUAL);
-                case '+': return makeToken(TOKEN_DECREMENT);
+                case '=': ++scanner.current; return makeToken(TOKEN_MINUS_EQUAL);
+                case '-': ++scanner.current; return makeToken(TOKEN_DECREMENT);
                 default: return makeToken(TOKEN_MINUS);
             }
         }
         case '+': {
             switch (peek()){
-                case '=': return makeToken(TOKEN_PLUS_EQUAL);
-                case '+': return makeToken(TOKEN_INCREMENT);
+                case '=': ++scanner.current; return makeToken(TOKEN_PLUS_EQUAL);
+                case '+': ++scanner.current; return makeToken(TOKEN_INCREMENT);
                 default: return makeToken(TOKEN_PLUS); printf("making plus token\n");
             }
         }

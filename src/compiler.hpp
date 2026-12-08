@@ -3,8 +3,6 @@
 
 #include "chunk.hpp"
 #include "scanner.hpp"
-#include "table.hpp"
-#include "vm.hpp"
 #include <cstdint>
 #include <string>
 #include <unordered_set>

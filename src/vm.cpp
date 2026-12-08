@@ -60,12 +60,15 @@ static Value peek(int distance) {
 }
 
 static bool isFalsey(Value value) {
-    return
-        IS_NIL(value) ||
-        (IS_BOOL(value) && !AS_BOOL(value)) ||
-        (IS_FLOAT(value) && AS_FLOAT(value) == 0.0) ||
-        (IS_INTEGER(value) && AS_INTEGER(value) == 0) ||
-        (IS_STRING(value) && AS_STRING(value) -> length == 0);
+    switch (value.type) {
+        case VAL_NIL: return true;
+        case VAL_BOOL: return !AS_BOOL(value);
+        case VAL_FLOAT: return AS_FLOAT(value) == 0.0;
+        case VAL_INTEGER: return AS_INTEGER(value) == 0;
+        default: {
+            return IS_STRING(value) && AS_STRING(value) -> length == 0;
+        }
+    }
 }
 
 static void concatenate(){
@@ -168,7 +171,7 @@ InterpretResult interpret(const char* source){
     auto compileElapsedMs = std::chrono::duration_cast<std::chrono::microseconds>(compileElapsed).count();
     auto runElapsedMs = std::chrono::duration_cast<std::chrono::microseconds>(runElapsed).count();
 
-    printf("Compile Time: %d us\nRun Time: %d us", compileElapsedMs, runElapsedMs);
+    printf("Compile Time: %lld us\nRun Time: %lld us", compileElapsedMs, runElapsedMs);
 
 
     chunk.free();
@@ -180,6 +183,7 @@ InterpretResult interpret(const char* source){
 
 InterpretResult run(){
     #define READ_BYTE() (*vm.ip++)
+    #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
     #define READ_CONSTANT() (vm.chunk -> constants.values[READ_BYTE()])
     #define READ_CONSTANT_LONG() (vm.chunk -> constants.values[(uint16_t) READ_BYTE() << 8 | READ_BYTE()])
     #define READ_CONSTANT_LONG_LONG() (vm.chunk -> constants.values[(uint32_t) READ_BYTE() << 24 | \
@@ -384,7 +388,34 @@ InterpretResult run(){
             case OP_LESS:           BINARY_OP_BOOL(<); break;
             case OP_LESS_EQUAL:     BINARY_OP_BOOL(<=); break;
 
-            case OP_ADD:      {
+            case OP_INC_POST: {
+                READ_BYTE();
+                Value key = (*vm.chunk -> constants.values);
+                Value value;
+
+                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+
+                if      (IS_FLOAT(value))   value = FLOAT_VAL(++AS_FLOAT(value));
+                else if (IS_INTEGER(value)) value = INT_VAL(++AS_INTEGER(value));
+                push(value);
+                setGlobal(key);
+                pop();
+                break;
+            }
+            case OP_DEC_POST: {
+                Value key = READ_CONSTANT();
+                Value value;
+
+                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+
+                if      (IS_FLOAT(value))   value = FLOAT_VAL(--AS_FLOAT(*(vm.stackTop)));
+                else if (IS_INTEGER(value)) value = INT_VAL(--AS_INTEGER(*(vm.stackTop)));
+                push(value);
+                setGlobal(key);
+                break;
+            }
+
+            case OP_ADD: {
 
                 if (IS_STRING(peek(0)) && IS_STRING(peek(1))) {
                     concatenate();
@@ -412,7 +443,7 @@ InterpretResult run(){
             // equivalent to push(-pop()) but without incrementing and decrementing stackTop unnecessarily
             case OP_NEGATE: {
 
-                if (IS_FLOAT(*(vm.stackTop - 1))) *(vm.stackTop - 1) = FLOAT_VAL(-AS_FLOAT(*(vm.stackTop - 1)));
+                if      (IS_FLOAT(*(vm.stackTop - 1)))   *(vm.stackTop - 1) = FLOAT_VAL(-AS_FLOAT(*(vm.stackTop - 1)));
                 else if (IS_INTEGER(*(vm.stackTop - 1))) *(vm.stackTop - 1) = INT_VAL(-AS_INTEGER(*(vm.stackTop - 1)));
                 else{
                     runtimeError("Operand must be a number!");
@@ -425,6 +456,19 @@ InterpretResult run(){
                 printf("\n");
                 break;
             }
+            case OP_JUMP: {
+                vm.ip += uint16_t(READ_SHORT());
+                break;
+            }
+            case OP_JUMP_IF_FALSE: {
+                uint16_t offset = READ_SHORT();
+                if (isFalsey(peek(0))) vm.ip += offset;
+                break;
+            }
+            case OP_LOOP: {
+                vm.ip -= uint16_t(READ_SHORT());
+                break;
+            }
             case OP_RETURN: {
                 printf("RETURNED\n");
                 return INTERPRET_OK;
@@ -433,9 +477,21 @@ InterpretResult run(){
     }
 
     #undef READ_BYTE
+    #undef READ_SHORT
     #undef READ_CONSTANT
     #undef READ_CONSTANT_LONG
     #undef READ_CONSTANT_LONG_LONG
+
+    #undef BINARY_OP
+    #undef BINARY_OP_BOOL
+    #undef INT_OP_FLOAT_BOOL
+    #undef INT_OP_FLOAT
+    #undef INT_OP_INT_BOOL
+    #undef INT_OP_INT
+    #undef FLOAT_OP_INT_BOOL
+    #undef FLOAT_OP_INT
+    #undef FLOAT_OP_FLOAT_BOOL
+    #undef FLOAT_OP_FLOAT
 
     return INTERPRET_OK;
 }

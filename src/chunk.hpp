@@ -36,6 +36,10 @@ enum OpCode : uint8_t {
     OP_GREATER_EQUAL,
     OP_LESS,
     OP_LESS_EQUAL,
+    OP_INC_POST, // increment
+    OP_INC_PRE,
+    OP_DEC_POST, // decrement
+    OP_DEC_PRE,
     OP_ADD,
     OP_SUBTRACT,
     OP_MULTIPLY,
@@ -43,6 +47,9 @@ enum OpCode : uint8_t {
     OP_NOT,
     OP_NEGATE,
     OP_PRINT,
+    OP_JUMP,
+    OP_JUMP_IF_FALSE,
+    OP_LOOP,
     OP_RETURN
 };
 
@@ -64,6 +71,12 @@ struct Chunk {
     uint32_t writeConstant(Value value);
 
     uint32_t writeConstant(Value value, uint32_t line);
+
+    // Moves amount of elements forward by an 'offset' amount:
+    // i.e. move(2, 1) turns [10, 20] to [#, 10, 20];
+    //      move(1, 1) turns [10, 20] to [10, #, 20];
+    // Does not support rewriting elements.
+    void move(uint8_t amountToMove, uint8_t offset);
 
     void free();
 

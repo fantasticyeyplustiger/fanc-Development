@@ -92,6 +92,13 @@ static uint32_t byteInstructionLong(const char* name, Chunk* chunk, uint32_t off
     return offset + 3;
 }
 
+static uint32_t jumpInstruction(const char* name, int sign, Chunk* chunk, uint32_t offset) {
+    uint16_t jump = (uint16_t)(chunk->code[offset + 1] << 8);
+    jump |= chunk->code[offset + 2];
+    printf("%-16s %4d -> %d\n", name, offset, offset + 3 + sign * jump);
+    return offset + 3;
+}
+
 static uint32_t offset1Byte(const char* name, uint32_t offset) {
     printf("%s\n", name);
     return offset + 1;
@@ -167,6 +174,16 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
         case OP_LESS_EQUAL:
             return offset1Byte("OP_LESS_EQUAL", offset);
 
+        case OP_INC_PRE:
+            return offset1Byte("OP_INC_PRE", offset);
+        case OP_DEC_PRE:
+            return offset1Byte("OP_DEC_PRE", offset);
+
+        case OP_INC_POST:
+            return offset1Byte("OP_INC_POST", offset);
+        case OP_DEC_POST:
+            return offset1Byte("OP_DEC_POST", offset);
+
         case OP_ADD:
             return offset1Byte("OP_ADD", offset);
         case OP_SUBTRACT:
@@ -182,11 +199,17 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
             return offset1Byte("OP_NEGATE", offset);
         case OP_PRINT:
             return offset1Byte("OP_PRINT", offset);
+        case OP_JUMP:
+            return jumpInstruction("OP_JUMP", 1, chunk, offset);
+        case OP_JUMP_IF_FALSE:
+            return jumpInstruction("OP_JUMP_IF_FALSE", 1, chunk, offset);
+        case OP_LOOP:
+            return jumpInstruction("OP_LOOP", -1, chunk, offset);
         case OP_RETURN:
             return offset1Byte("OP_RETURN", offset);
         default:
             printf("Unknown opcode %d\n", instruction);
-            return offset++;
+            return ++offset;
     }
 }
 

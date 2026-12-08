@@ -75,11 +75,17 @@
     ".gitmodules",
     ".sconsign.dblite",
     "compile_commands.json",
-    "methods.py",
+    "methods.py"
   ],
   "ensure_final_newline_on_save": true,
   "remove_trailing_whitespace_on_save": true,
   "project_panel": {
     "auto_reveal_entries": false
-  }
+  },
+  "clangd.inlayHints.enable": false,
+  "clangd.arguments": [
+    "--background-index=0",
+    "--clang-tidy=0",
+    "-j=1"
+  ]
 }

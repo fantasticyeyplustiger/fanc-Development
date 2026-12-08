@@ -114,3 +114,11 @@ uint32_t Chunk::writeConstant(Value value, uint32_t line){
 
     return constant;
 }
+
+void Chunk::move(uint8_t amountToMove, uint8_t offset) {
+    for (int i = 0; i < amountToMove; i++) {
+        code[count - i + offset] = code[count - i];
+        printf("%d\n", code[count - i]);
+    }
+    count += offset;
+}
