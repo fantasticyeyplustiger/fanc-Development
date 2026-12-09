@@ -736,10 +736,26 @@ static ParseRule* getRule(TokenType type) {
     return &rules[type];
 }
 
+static void prefixIorD(bool canAssign);
+
+void parsePrefixIncrement(bool canAssign) {
+    if (parser.current.type != TOKEN_IDENTIFIER) return;
+
+    namedVariable(parser.current, canAssign);
+
+    if (canAssign && nextIs(TOKEN_EQUAL))
+        error("Invalid assignment target!");
+
+    synchronize();
+    parsePrecedence(PREC_ASSIGNMENT);
+}
+
 void parsePrecedence(Precedence precedence) {
     advance();
 
     ParseFn prefixRule = getRule(parser.previous.type) -> prefix;
+
+    bool canAssign = precedence <= PREC_ASSIGNMENT;
 
     if (prefixRule == nullptr){
         
@@ -752,9 +768,16 @@ void parsePrecedence(Precedence precedence) {
 
         return;
     }
+    // increment has two different precedences, so this solves prefix increment
+    else if (prefixRule == prefixIorD) {
+        prefixRule(canAssign);
+        parsePrefixIncrement(canAssign);
+        return;
+    }
 
-    bool canAssign = precedence <= PREC_ASSIGNMENT;
     prefixRule(canAssign);
+
+    printf("%d, %d\n", precedence, getRule(parser.current.type) -> precedence);
 
     while (precedence <= getRule(parser.current.type) -> precedence){
         advance();
@@ -805,17 +828,15 @@ uint32_t parseVariable(const char* errorMsg) {
 static void prefixIorD(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
-    switch (operatorType) {
-        case TOKEN_DECREMENT: emitByte(OP_DEC_PRE); break;
-        case TOKEN_INCREMENT: emitByte(OP_INC_PRE); break;
-        default: return; // Unreachable.
+    emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE : OP_DEC_PRE);
+
+    if (parser.current.type != TOKEN_IDENTIFIER) {
+        errorAt(&parser.current, "Can only increment variables!");
     }
 }
 
 static void postfixIorD(bool canAssign) {
-    TokenType operatorType = parser.previous.type;
-
-    uint8_t increment = (operatorType == TOKEN_INCREMENT) ? OP_INC_POST : OP_DEC_POST;
+    uint8_t op = (parser.previous.type == TOKEN_INCREMENT) ? OP_INC_POST : OP_DEC_POST;
 
     Chunk* chunk = currentChunk();
     
@@ -825,8 +846,8 @@ static void postfixIorD(bool canAssign) {
     chunk -> count--;
 
     switch (lastOpCode) {
-        case OP_GET_GLOBAL: chunk -> code[index] = increment; break;
-        default: error("Invalid target for increment operator!");
+        case OP_GET_GLOBAL: chunk -> code[index] = op; break;
+        default: error("Can only increment variables!");
     }
 
 }
@@ -853,7 +874,7 @@ void initRules(){
     rules[TOKEN_GREATER_EQUAL] = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS]          = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS_EQUAL]    = {nullptr,      binary,   PREC_COMPARISON};
-    rules[TOKEN_IDENTIFIER]    = {variable,    nullptr,  PREC_NONE};
+    rules[TOKEN_IDENTIFIER]    = {variable,   variable,  PREC_NONE};
     rules[TOKEN_STRING]        = {string,      nullptr,   PREC_NONE};
     rules[TOKEN_NUMBER_INT]    = {numberInt,   nullptr,   PREC_NONE};
     rules[TOKEN_NUMBER_FLOAT]  = {numberFloat, nullptr,   PREC_NONE};

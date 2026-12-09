@@ -388,45 +388,92 @@ InterpretResult run(){
             case OP_LESS:           BINARY_OP_BOOL(<); break;
             case OP_LESS_EQUAL:     BINARY_OP_BOOL(<=); break;
 
-            case OP_INC_POST: {
+            case OP_INC_PRE: {
                 READ_BYTE();
                 Value key = (*vm.chunk -> constants.values);
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
 
-                if      (IS_FLOAT(value))   value = FLOAT_VAL(++AS_FLOAT(value));
-                else if (IS_INTEGER(value)) value = INT_VAL(++AS_INTEGER(value));
+                if      (IS_FLOAT(value))   ++value.as.floating;
+                else if (IS_INTEGER(value)) ++value.as.integer;
                 push(value);
                 setGlobal(key);
                 pop();
                 break;
             }
-            case OP_DEC_POST: {
-                Value key = READ_CONSTANT();
+
+            case OP_DEC_PRE: {
+                READ_BYTE();
+                Value key = (*vm.chunk -> constants.values);
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
 
-                if      (IS_FLOAT(value))   value = FLOAT_VAL(--AS_FLOAT(*(vm.stackTop)));
-                else if (IS_INTEGER(value)) value = INT_VAL(--AS_INTEGER(*(vm.stackTop)));
+                if      (IS_FLOAT(value))   --value.as.floating;
+                else if (IS_INTEGER(value)) --value.as.integer;
                 push(value);
+                setGlobal(key);
+                break;
+            }
+
+            case OP_INC_POST: {
+                Value key = (*vm.chunk -> constants.values);
+                Value value;
+
+                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+
+                Value oldValue = value;
+                if      (IS_FLOAT(value))   ++value.as.floating;
+                else if (IS_INTEGER(value)) ++value.as.integer;
+                push(value);
+                setGlobal(key);
+                pop();
+                push(oldValue);
+                break;
+            }
+            case OP_DEC_POST: {
+                Value key = (*vm.chunk -> constants.values);
+                Value value;
+
+                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+
+                push(value);
+                if      (IS_FLOAT(value))   --value.as.floating;
+                else if (IS_INTEGER(value)) --value.as.integer;
                 setGlobal(key);
                 break;
             }
 
             case OP_ADD: {
 
-                if (IS_STRING(peek(0)) && IS_STRING(peek(1))) {
-                    concatenate();
+                // (va + vb)
+                Value vb = peek(0);
+                Value va = peek(1);
+
+                if (IS_STRING(va)) {
+                    if (IS_STRING(vb)) concatenate();
+                    else if (IS_NUMBER(vb)) concatenateNumber();
                 }
-                else if (IS_STRING(peek(1)) && IS_NUMBER(peek(0))){
-                    concatenateNumber();
+
+                else if (IS_NUMBER(va) && IS_NUMBER(vb)) {
+                    // basically BINARY_OP(+) but with less type checking
+                    if (IS_FLOAT(va)) {                            
+                        if (IS_FLOAT(vb)) {                        
+                            FLOAT_OP_FLOAT(+);                    
+                        } else {                                   
+                            FLOAT_OP_INT(+);                      
+                        }                                          
+                    } else {              
+                        if (IS_FLOAT(vb)) {                        
+                            INT_OP_FLOAT(+);                      
+                        } else {                                   
+                            INT_OP_INT(+);                        
+                        }                                          
+                    }         
                 }
-                else if (IS_NUMBER(peek(1))) {
-                    BINARY_OP(+);
-                }
-                else{
+                
+                else {
                     runtimeError("Operands must be a string or two numbers!");
                     return INTERPRET_RUNTIME_ERROR;
                 }
