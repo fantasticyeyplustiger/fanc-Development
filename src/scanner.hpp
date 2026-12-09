@@ -67,8 +67,11 @@ struct Token {
 struct Scanner {
     const char* start = nullptr;
     const char* current = nullptr;
+    const char* previous = nullptr;
     uint32_t line = 1;
 };
+
+extern Scanner scanner;
 
 void initScanner(const char* source);
 

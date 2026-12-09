@@ -18,6 +18,7 @@ static UTFLevel getUTF(const char c) {
 void initScanner(const char *source){
     scanner.start = source;
     scanner.current = source;
+    scanner.previous = source;
 }
 
 static char advance(){
@@ -233,6 +234,7 @@ static Token identifier(){
 
 Token scanToken(){
     skipWhitespace();
+    scanner.previous = scanner.start;
     scanner.start = scanner.current;
 
     if (isAtEnd()) return makeToken(TOKEN_EOF);

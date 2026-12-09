@@ -19,6 +19,8 @@ struct Parser {
     Token prev2;
     bool hadError = false;
     bool panicMode = false;
+    bool stopPrecedence = false;
+    bool incremented = false;
 };
 
 Parser parser;
@@ -76,9 +78,16 @@ void Compiler::add(Token name){
     local -> location = count;
 }
 
+static void rollback() {
+    parser.current = parser.previous;
+    parser.previous = parser.prev2;
+    scanner.current = scanner.start;
+    scanner.start = scanner.previous;
+}
+
 static void advance() {
-    parser.previous = parser.current;
     parser.prev2 = parser.previous;
+    parser.previous = parser.current;
 
     // scans next token
     // if token is NOT an error it breaks
@@ -746,6 +755,7 @@ void parsePrefixIncrement(bool canAssign) {
     if (canAssign && nextIs(TOKEN_EQUAL))
         error("Invalid assignment target!");
 
+    parser.incremented = true;
     synchronize();
     parsePrecedence(PREC_ASSIGNMENT);
 }
@@ -777,12 +787,16 @@ void parsePrecedence(Precedence precedence) {
 
     prefixRule(canAssign);
 
-    printf("%d, %d\n", precedence, getRule(parser.current.type) -> precedence);
-
     while (precedence <= getRule(parser.current.type) -> precedence){
         advance();
         ParseFn infixRule = getRule(parser.previous.type) -> infix;
         infixRule(canAssign);
+
+        if (parser.stopPrecedence) {
+            parser.stopPrecedence = false;
+            rollback();
+            break;
+        }
     }
 
     if (canAssign && nextIs(TOKEN_EQUAL))
@@ -828,11 +842,11 @@ uint32_t parseVariable(const char* errorMsg) {
 static void prefixIorD(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
-    emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE : OP_DEC_PRE);
-
-    if (parser.current.type != TOKEN_IDENTIFIER) {
+    if (parser.current.type == TOKEN_IDENTIFIER) 
+        emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE : OP_DEC_PRE);
+    else
         errorAt(&parser.current, "Can only increment variables!");
-    }
+    
 }
 
 static void postfixIorD(bool canAssign) {
@@ -843,11 +857,22 @@ static void postfixIorD(bool canAssign) {
     uint32_t index = chunk -> count - 2;
     uint8_t lastOpCode = chunk -> code[index];
 
-    chunk -> count--;
-
     switch (lastOpCode) {
-        case OP_GET_GLOBAL: chunk -> code[index] = op; break;
-        default: error("Can only increment variables!");
+        case OP_GET_GLOBAL: {
+
+            if (parser.incremented) {
+                parser.incremented = false;
+                parser.stopPrecedence = true;
+                break;
+            }
+
+            chunk -> count--;
+            chunk -> code[index] = op;
+            break;}
+        default:
+            if (parser.current.type != TOKEN_IDENTIFIER)
+                error("Can only increment variables!");
+            else parser.stopPrecedence = true;
     }
 
 }
