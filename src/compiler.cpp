@@ -129,14 +129,16 @@ static bool nextIsAny(const TokenType* types, const uint8_t length) {
 
 // john forward declaration over here
 static void declaration();
-static void varDeclaration();
-static void constDeclaration();
-static void letDeclaration();
+static void varDeclaration(bool finalFlag);
+static void constDeclaration(bool finalFlag);
+static void letDeclaration(bool finalFlag);
 static void statement();
 static void printStatement();
 static void ifStatement();
 static void whileStatement();
 static void forStatement();
+static void breakStatement();
+static void continueStatement();
 static void endScope();
 static void block();
 static void expressionStatement();
@@ -431,19 +433,6 @@ static void variable(bool canAssign) {
     namedVariable(parser.previous, canAssign);
 }
 
-static void ternary(bool canAssign) {
-    // operator type is already known to be TERNARY
-    // therefore expression before should be a condition
-    expression();
-    consume(TOKEN_COLON, "Expected ':' after first ternary expression!");
-    expression();
-}
-
-static void colon() {
-    printf("colon found\n");
-    parsePrecedence(PREC_TERNARY);
-}
-
 static void grouping(bool canAssign) {
     expression();
     consume(TOKEN_RIGHT_PAREN, "Expected ')' after expression!");
@@ -464,12 +453,13 @@ static void unary(bool canAssign) {
 }
 
 static void patchJump(uint16_t offset) {
-    uint32_t jump = currentChunk() -> count - offset - 2;
+    Chunk* chunk = currentChunk();
+    uint32_t jump = chunk -> count - offset - 2;
 
     if (jump > UINT16_MAX) error("Too much code in if statement!");
 
-    currentChunk() -> code[offset] = (jump >> 8) & 0xff;
-    currentChunk() -> code[offset + 1] = jump & 0xff;
+    chunk -> code[offset] = (jump >> 8) & 0xff;
+    chunk -> code[offset + 1] = jump & 0xff;
 }
 
 static void and_(bool canAssign) {
@@ -482,12 +472,9 @@ static void and_(bool canAssign) {
 }
 
 static void or_(bool canAssign) {
-    uint32_t elseJump = emitJump(OP_JUMP_IF_FALSE);
-    uint32_t endJump = emitJump(OP_JUMP);
+    uint32_t endJump = emitJump(OP_JUMP_IF_TRUE);
 
-    patchJump(elseJump);
     emitByte(OP_POP);
-
     parsePrecedence(PREC_OR);
 
     patchJump(endJump);
@@ -530,17 +517,17 @@ static bool nextIsVarDeclaration(){
 
 static void declaration() {
 
-    //bool finalFlag = nextIs(TOKEN_FINAL);
+    bool finalFlag = nextIs(TOKEN_FINAL);
 
-    if (nextIsVarDeclaration()) varDeclaration();
+    if (nextIsVarDeclaration()) varDeclaration(finalFlag);
     //else if (nextIs(TOKEN_LET)) letDeclaration();
-    else if (nextIs(TOKEN_CONST)) constDeclaration();
+    else if (nextIs(TOKEN_CONST)) constDeclaration(finalFlag);
     else statement();
 
     if (parser.panicMode) synchronize();
 }
 
-static void constDeclaration(){
+static void constDeclaration(bool finalFlag){
     uint32_t global = parseVariable("Expected constant name!");
     std::string name = parser.previous.start;
     name.resize(parser.previous.length);
@@ -554,7 +541,7 @@ static void constDeclaration(){
     defineVariable(global);
 }
 
-static void letDeclaration(){
+static void letDeclaration(bool finalFlag){
     uint32_t global = parseVariable("Expected variable name!");
 
     if (nextIs(TOKEN_EQUAL)) expression();
@@ -565,10 +552,19 @@ static void letDeclaration(){
     defineVariable(global);
 }
 
-static void varDeclaration(){
+static void varDeclaration(bool finalFlag){
     uint32_t global = parseVariable("Expected variable name!");
+    Token name = parser.previous;
 
-    if (nextIs(TOKEN_EQUAL)) expression();
+    if (nextIs(TOKEN_EQUAL)) {
+        expression();
+
+        if (finalFlag) {
+            std::string strName = name.start;
+            strName.resize(name.length);
+            compiler -> globalConstants.insert(strName);
+        }
+    }
     else emitByte(OP_NIL);
 
     nextIs(TOKEN_SEMICOLON);
@@ -579,10 +575,12 @@ static void varDeclaration(){
 static void statement() {
 
     switch (parser.current.type) {
-        case TOKEN_PRINT: advance(); printStatement(); break;
-        case TOKEN_IF:    advance(); ifStatement(); break;
-        case TOKEN_WHILE: advance(); whileStatement(); break;
-        case TOKEN_FOR:   advance(); forStatement(); break;
+        case TOKEN_PRINT:    advance(); printStatement(); break;
+        case TOKEN_IF:       advance(); ifStatement(); break;
+        case TOKEN_WHILE:    advance(); whileStatement(); break;
+        case TOKEN_FOR:      advance(); forStatement(); break;
+        case TOKEN_BREAK:    advance(); breakStatement(); break;
+        case TOKEN_CONTINUE: advance(); continueStatement(); break;
         case TOKEN_LEFT_BRACE: {
             advance(); 
             compiler -> scopeDepth++;
@@ -669,6 +667,23 @@ static void ifStatement() {
     patchJump(elseJump);
 }
 
+static void ternary(bool canAssign) {
+    uint32_t thenJump = emitJump(OP_JUMP_IF_FALSE);
+    emitByte(OP_POP);
+    expression();
+
+    uint32_t elseJump = emitJump(OP_JUMP);
+
+    // +1 to keep the op_pop in mind
+    patchJump(thenJump);
+    emitByte(OP_POP);
+
+    nextIs(TOKEN_COLON);
+    expression();
+
+    patchJump(elseJump);
+}
+
 static void emitLoop(uint32_t loopStart) {
     emitByte(OP_LOOP);
 
@@ -681,35 +696,40 @@ static void emitLoop(uint32_t loopStart) {
 
 static void whileStatement() {
     uint32_t loopStart = currentChunk() -> count;
+    compiler -> loopStartAddresses.push_back(loopStart);
 
     // condition
     expression();
 
     uint32_t exitJump = emitJump(OP_JUMP_IF_FALSE);
+    bool hasBody = parser.current.type == TOKEN_LEFT_BRACE;
+
     emitByte(OP_POP);
     statement();
     emitLoop(loopStart);
 
     patchJump(exitJump);
     emitByte(OP_POP);
+
+    compiler -> loopStartAddresses.pop_back();
 }
 
 static void forStatement(){
 
     compiler -> scopeDepth++;
 
-    const TokenType declTypes[5] = {TOKEN_VAR, TOKEN_BOOL, TOKEN_INT, TOKEN_FLOAT, TOKEN_STR};
-    const TokenType* declTypesPtr = declTypes;
+    if (nextIs(TOKEN_FINAL)) error("Final cannot be declared as for statement initializer!");
 
     // Creates initializer
-    if (nextIsAny(declTypesPtr, 5)) varDeclaration();
-    else if (nextIs(TOKEN_CONST)) error("Constant should not be declared as for statement initializer!");
+    if (nextIsVarDeclaration()) varDeclaration(false);
+    else if (nextIs(TOKEN_CONST)) error("Constant cannot be declared as for statement initializer!");
 
     // semicolon is optional
     nextIs(TOKEN_SEMICOLON);
 
     uint32_t loopStart = currentChunk() -> count;
     int32_t exitJump = -1;
+    compiler -> loopStartAddresses.push_back(loopStart);
 
     if (!nextIs(TOKEN_SEMICOLON)) {
         expression();
@@ -738,7 +758,41 @@ static void forStatement(){
     }
 
     statement();
+
+    for (int i = compiler -> scopeDepth;;) {
+
+        BreakLocation breakStatement = compiler -> breakLocations.back();
+
+        if (breakStatement.loopDepth == i) patchJump(breakStatement.location);
+    }
+
     endScope();
+
+    compiler -> loopStartAddresses.pop_back();
+}
+
+static void breakStatement() {
+
+    if (compiler -> loopStartAddresses.empty()) error("'break' used outside loop!");
+
+    compiler -> breakLocations.emplace_back(
+        BreakLocation{compiler -> scopeDepth, emitJump(OP_JUMP)}
+    );
+
+    nextIs(TOKEN_SEMICOLON);
+}
+
+static void continueStatement() {
+
+    if (compiler -> loopStartAddresses.empty()) {
+        error("'continue' used outside loop!");
+        return;
+    }
+
+    emitByte(OP_JUMP);
+    emitBytes(compiler -> loopStartAddresses.back());
+
+    nextIs(TOKEN_SEMICOLON);
 }
 
 static ParseRule* getRule(TokenType type) {
@@ -842,8 +896,16 @@ uint32_t parseVariable(const char* errorMsg) {
 static void prefixIorD(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
-    if (parser.current.type == TOKEN_IDENTIFIER) 
+    if (parser.current.type == TOKEN_IDENTIFIER) {
+
+        std::string variable = parser.current.start;
+        variable.resize(parser.current.length);
+
+        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end())
+            errorAt(&parser.current, "Can't change the value of a constant with ++ or --!");
+
         emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE : OP_DEC_PRE);
+    }
     else
         errorAt(&parser.current, "Can only increment variables!");
     
@@ -866,6 +928,12 @@ static void postfixIorD(bool canAssign) {
                 break;
             }
 
+            std::string variable = parser.prev2.start;
+            variable.resize(parser.prev2.length);
+
+            if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end())
+                errorAt(&parser.prev2, "Can't change the value of a constant with ++ or --!");
+
             chunk -> count--;
             chunk -> code[index] = op;
             break;}
@@ -875,6 +943,14 @@ static void postfixIorD(bool canAssign) {
             else parser.stopPrecedence = true;
     }
 
+}
+
+static void continueError(bool canAssign) {
+    error("Keyword 'continue' cannot be used in an expression!");
+}
+
+static void breakError(bool canAssign) {
+    error("Keyword 'break' cannot be used in an expression!");
 }
 
 void initRules(){
@@ -899,11 +975,11 @@ void initRules(){
     rules[TOKEN_GREATER_EQUAL] = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS]          = {nullptr,      binary,   PREC_COMPARISON};
     rules[TOKEN_LESS_EQUAL]    = {nullptr,      binary,   PREC_COMPARISON};
-    rules[TOKEN_IDENTIFIER]    = {variable,   variable,  PREC_NONE};
+    rules[TOKEN_IDENTIFIER]    = {variable,   variable,   PREC_NONE};
     rules[TOKEN_STRING]        = {string,      nullptr,   PREC_NONE};
     rules[TOKEN_NUMBER_INT]    = {numberInt,   nullptr,   PREC_NONE};
     rules[TOKEN_NUMBER_FLOAT]  = {numberFloat, nullptr,   PREC_NONE};
-    rules[TOKEN_AND]           = {nullptr,        and_,   PREC_AND};
+    rules[TOKEN_AND]           = {nullptr,        and_,    PREC_AND};
     rules[TOKEN_CLASS]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_FALSE]         = {literal,     nullptr,   PREC_NONE};
@@ -911,8 +987,8 @@ void initRules(){
     rules[TOKEN_FUN]           = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_IF]            = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_NIL]           = {literal,     nullptr,   PREC_NONE};
-    rules[TOKEN_OR]            = {nullptr,     or_,   PREC_OR};
-    rules[TOKEN_TERNARY]       = {nullptr,     ternary,   PREC_TERNARY};
+    rules[TOKEN_OR]            = {nullptr,         or_,     PREC_OR};
+    rules[TOKEN_TERNARY]       = {nullptr,     ternary,PREC_TERNARY};
     rules[TOKEN_COLON]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_PRINT]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_RETURN]        = {nullptr,     nullptr,   PREC_NONE};
@@ -927,6 +1003,8 @@ void initRules(){
     rules[TOKEN_CONST]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_FINAL]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_WHILE]         = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_BREAK]         = {breakError,breakError,  PREC_NONE};
+    rules[TOKEN_CONTINUE]      = {continueError,continueError,PREC_NONE};
     rules[TOKEN_ERROR]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_EOF]           = {nullptr,     nullptr,   PREC_NONE};
 }

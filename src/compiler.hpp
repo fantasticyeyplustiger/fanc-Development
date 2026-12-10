@@ -39,18 +39,27 @@ struct Local {
     uint16_t location;
 };
 
+struct BreakLocation {
+    int16_t loopDepth;
+    uint32_t location;
+};
+
 struct Compiler {
-    uint16_t count = 0;
-    int16_t scopeDepth = 0;
+    uint16_t count = 0; // amount of local variables that exist
+    int16_t scopeDepth = 0; // amount of "blocks" compiler is currently in
 
     std::unordered_map<std::string, uint16_t> localMap;
     std::unordered_set<std::string> globals;
     std::unordered_set<uint16_t> localConstants;
     std::unordered_set<std::string> globalConstants;
+    std::vector<uint16_t> loopStartAddresses;
+    std::vector<BreakLocation> breakLocations;
     Local locals[INT16_MAX];
 
     Compiler() {
         localMap.reserve(UINT8_MAX);
+        loopStartAddresses.reserve(64); // like who's gonna have more than 64 loops lol
+        breakLocations.reserve(64);
     }
 
     void add(Token name);

@@ -321,6 +321,7 @@ InterpretResult run(){
             }
 
             case OP_GET_LOCAL_LONG: {
+                READ_SHORT();
                 uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
                 push(vm.stack[slot]);
                 break;
@@ -394,6 +395,11 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                if (value.settable == ACC_CONST) {
+                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 if      (IS_FLOAT(value))   ++value.as.floating;
                 else if (IS_INTEGER(value)) ++value.as.integer;
@@ -409,11 +415,17 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                if (value.settable == ACC_CONST) {
+                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 if      (IS_FLOAT(value))   --value.as.floating;
                 else if (IS_INTEGER(value)) --value.as.integer;
                 push(value);
                 setGlobal(key);
+                pop();
                 break;
             }
 
@@ -422,6 +434,11 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                if (value.settable == ACC_CONST) {
+                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 Value oldValue = value;
                 if      (IS_FLOAT(value))   ++value.as.floating;
@@ -437,11 +454,19 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                if (value.settable == ACC_CONST) {
+                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
-                push(value);
+                Value oldValue = value;
                 if      (IS_FLOAT(value))   --value.as.floating;
                 else if (IS_INTEGER(value)) --value.as.integer;
+                push(value);
                 setGlobal(key);
+                pop();
+                push(oldValue);
                 break;
             }
 
@@ -489,9 +514,8 @@ InterpretResult run(){
 
             // equivalent to push(-pop()) but without incrementing and decrementing stackTop unnecessarily
             case OP_NEGATE: {
-
-                if      (IS_FLOAT(*(vm.stackTop - 1)))   *(vm.stackTop - 1) = FLOAT_VAL(-AS_FLOAT(*(vm.stackTop - 1)));
-                else if (IS_INTEGER(*(vm.stackTop - 1))) *(vm.stackTop - 1) = INT_VAL(-AS_INTEGER(*(vm.stackTop - 1)));
+                if      (IS_FLOAT(*(vm.stackTop - 1)))   (*(vm.stackTop - 1)).as.floating *= -1.0;
+                else if (IS_INTEGER(*(vm.stackTop - 1))) (*(vm.stackTop - 1)).as.integer *= -1;
                 else{
                     runtimeError("Operand must be a number!");
                     return INTERPRET_RUNTIME_ERROR;
@@ -510,6 +534,11 @@ InterpretResult run(){
             case OP_JUMP_IF_FALSE: {
                 uint16_t offset = READ_SHORT();
                 if (isFalsey(peek(0))) vm.ip += offset;
+                break;
+            }
+            case OP_JUMP_IF_TRUE: {
+                uint16_t offset = READ_SHORT();
+                if (!isFalsey(peek(0))) vm.ip += offset;
                 break;
             }
             case OP_LOOP: {

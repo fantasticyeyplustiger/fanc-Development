@@ -5,7 +5,7 @@
 #include <cstring>
 
 static Entry* findEntry(Entry* entries, uint32_t capacity, Value &key){
-    uint32_t index = (key.type == VAL_OBJ) ? key.as.obj -> hash % capacity : 0;
+    uint32_t index = (key.type == VAL_OBJ) ? key.as.obj -> hash & (capacity - 1) : 0;
 
     Entry* tombstone = nullptr;
 
@@ -21,12 +21,12 @@ static Entry* findEntry(Entry* entries, uint32_t capacity, Value &key){
             return entry;
         }
 
-        index = (index + 1) % capacity;
+        index = (index + 1) & (capacity - 1);
     }
 }
 
 static Entry* findEntry(Entry* entries, uint32_t capacity, Obj* key){
-    uint32_t index = key -> hash % capacity;
+    uint32_t index = key -> hash & (capacity - 1);
     Entry* tombstone = nullptr;
 
     for (;;){
@@ -41,7 +41,7 @@ static Entry* findEntry(Entry* entries, uint32_t capacity, Obj* key){
             return entry;
         }
 
-        index = (index + 1) % capacity;
+        index = (index + 1) & (capacity - 1);
     }
 }
 
@@ -113,7 +113,7 @@ bool Table::deleteEntry(Value key){
 ObjString* Table::findString(const char *chars, uint32_t byteLength, uint32_t hash){
     if (count == 0) return nullptr;
 
-    uint32_t index = hash % capacity;
+    uint32_t index = hash & (capacity - 1);
     for (;;) {
         Entry* entry = &entries[index];
         if (IS_NIL(entry -> key)) {
@@ -130,7 +130,7 @@ ObjString* Table::findString(const char *chars, uint32_t byteLength, uint32_t ha
                 return str;
         }
         
-        index = (index + 1) % capacity;
+        index = (index + 1) & (capacity - 1);
         
     }
 }
