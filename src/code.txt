@@ -1,2 +1,8 @@
-final x;
-print x;
+const x = 10
+
+int i = 0
+while i < x {
+    print 0
+    if i > 5 break
+    ++i
+}

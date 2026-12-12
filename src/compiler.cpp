@@ -135,6 +135,7 @@ static void letDeclaration();
 static void statement();
 static void printStatement();
 static void ifStatement();
+static void emitBreakStatements();
 static void whileStatement();
 static void forStatement();
 static void breakStatement();
@@ -465,7 +466,7 @@ static void patchJump(uint16_t offset) {
 static void and_(bool canAssign) {
     uint32_t endJump = emitJump(OP_JUMP_IF_FALSE);
 
-    emitByte(OP_POP);
+    emitByte(OP_POP); // pop result of comparison
     parsePrecedence(PREC_AND);
 
     patchJump(endJump);
@@ -474,7 +475,7 @@ static void and_(bool canAssign) {
 static void or_(bool canAssign) {
     uint32_t endJump = emitJump(OP_JUMP_IF_TRUE);
 
-    emitByte(OP_POP);
+    emitByte(OP_POP); // pop result of comparison
     parsePrecedence(PREC_OR);
 
     patchJump(endJump);
@@ -584,6 +585,17 @@ static void statement() {
     }
 }
 
+// Creates a block for a while statement.
+// Used so that loop can emit break statements.
+// Regular 'statement()' method can't detect those.
+static void whileBlock() {
+    advance();
+    compiler -> scopeDepth++;
+    block();
+    endScope();
+    emitBreakStatements();
+}
+
 static void expressionStatement() {
     expression();
     nextIs(TOKEN_SEMICOLON);
@@ -686,6 +698,19 @@ static void emitLoop(uint32_t loopStart) {
     emitByte(offset & 0xff);
 }
 
+static void emitBreakStatements() {
+    int breakCount = 0;
+    for (auto breakLocation : compiler -> breakLocations) {
+        if (breakLocation.loopDepth == compiler -> scopeDepth + 1) {
+            patchJump(breakLocation.location);
+            ++breakCount;
+        }
+    }
+    
+    if (breakCount != 0)
+        compiler -> breakLocations.resize(compiler -> breakLocations.size() - breakCount);
+}
+
 static void whileStatement() {
     uint32_t loopStart = currentChunk() -> count;
     compiler -> loopStartAddresses.push_back(loopStart);
@@ -697,11 +722,15 @@ static void whileStatement() {
     bool hasBody = parser.current.type == TOKEN_LEFT_BRACE;
 
     emitByte(OP_POP);
+    
     statement();
+
     emitLoop(loopStart);
 
     patchJump(exitJump);
     emitByte(OP_POP);
+
+    emitBreakStatements();
 
     compiler -> loopStartAddresses.pop_back();
 }
@@ -711,7 +740,7 @@ static void forStatement(){
     compiler -> scopeDepth++;
 
     // Creates initializer
-    if (nextIsVarDeclaration()) varDeclaration(false);
+    if (nextIsVarDeclaration()) varDeclaration();
     else if (nextIs(TOKEN_CONST)) error("Constant cannot be declared as for statement initializer!");
 
     // semicolon is optional
@@ -749,12 +778,7 @@ static void forStatement(){
 
     statement();
 
-    for (int i = compiler -> scopeDepth;;) {
-
-        BreakLocation breakStatement = compiler -> breakLocations.back();
-
-        if (breakStatement.loopDepth == i) patchJump(breakStatement.location);
-    }
+    emitBreakStatements();
 
     endScope();
 
@@ -765,9 +789,9 @@ static void breakStatement() {
 
     if (compiler -> loopStartAddresses.empty()) error("'break' used outside loop!");
 
-    compiler -> breakLocations.emplace_back(
-        BreakLocation{compiler -> scopeDepth, emitJump(OP_JUMP)}
-    );
+    BreakLocation location{compiler -> scopeDepth, emitJump(OP_JUMP)};
+
+    compiler -> breakLocations.push_back(location);
 
     nextIs(TOKEN_SEMICOLON);
 }

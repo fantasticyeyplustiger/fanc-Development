@@ -7,6 +7,7 @@
 #include <string>
 #include <unordered_set>
 #include <unordered_map>
+#include <vector>
 
 enum Precedence : uint8_t {
     PREC_NONE,
@@ -42,6 +43,9 @@ struct Local {
 struct BreakLocation {
     int16_t loopDepth;
     uint32_t location;
+
+    BreakLocation() {}
+    BreakLocation(int16_t loopDepth, uint32_t location) : loopDepth(loopDepth), location(location) {}
 };
 
 struct Compiler {
