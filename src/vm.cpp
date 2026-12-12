@@ -123,10 +123,6 @@ static bool setGlobal(Value &key){
         return true;
     }
 
-    // let's you initialize but not assign
-    // if assigned nil then just ignore
-    if (key.settable == ACC_FINAL && (IS_NIL(key) && !IS_NIL(peek(0)))) key.settable = ACC_CONST;
-
     if (vm.globals.set(key, peek(0))) {
         vm.globals.deleteEntry(key);
         runtimeError("Undefined variable '%s'!", AS_STRING(key) -> chars);

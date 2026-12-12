@@ -129,9 +129,9 @@ static bool nextIsAny(const TokenType* types, const uint8_t length) {
 
 // john forward declaration over here
 static void declaration();
-static void varDeclaration(bool finalFlag);
-static void constDeclaration(bool finalFlag);
-static void letDeclaration(bool finalFlag);
+static void varDeclaration();
+static void constDeclaration();
+static void letDeclaration();
 static void statement();
 static void printStatement();
 static void ifStatement();
@@ -517,17 +517,15 @@ static bool nextIsVarDeclaration(){
 
 static void declaration() {
 
-    bool finalFlag = nextIs(TOKEN_FINAL);
-
-    if (nextIsVarDeclaration()) varDeclaration(finalFlag);
+    if (nextIsVarDeclaration()) varDeclaration();
     //else if (nextIs(TOKEN_LET)) letDeclaration();
-    else if (nextIs(TOKEN_CONST)) constDeclaration(finalFlag);
+    else if (nextIs(TOKEN_CONST)) constDeclaration();
     else statement();
 
     if (parser.panicMode) synchronize();
 }
 
-static void constDeclaration(bool finalFlag){
+static void constDeclaration(){
     uint32_t global = parseVariable("Expected constant name!");
     std::string name = parser.previous.start;
     name.resize(parser.previous.length);
@@ -541,7 +539,7 @@ static void constDeclaration(bool finalFlag){
     defineVariable(global);
 }
 
-static void letDeclaration(bool finalFlag){
+static void letDeclaration(){
     uint32_t global = parseVariable("Expected variable name!");
 
     if (nextIs(TOKEN_EQUAL)) expression();
@@ -552,18 +550,12 @@ static void letDeclaration(bool finalFlag){
     defineVariable(global);
 }
 
-static void varDeclaration(bool finalFlag){
+static void varDeclaration(){
     uint32_t global = parseVariable("Expected variable name!");
     Token name = parser.previous;
 
     if (nextIs(TOKEN_EQUAL)) {
         expression();
-
-        if (finalFlag) {
-            std::string strName = name.start;
-            strName.resize(name.length);
-            compiler -> globalConstants.insert(strName);
-        }
     }
     else emitByte(OP_NIL);
 
@@ -717,8 +709,6 @@ static void whileStatement() {
 static void forStatement(){
 
     compiler -> scopeDepth++;
-
-    if (nextIs(TOKEN_FINAL)) error("Final cannot be declared as for statement initializer!");
 
     // Creates initializer
     if (nextIsVarDeclaration()) varDeclaration(false);
@@ -1001,7 +991,6 @@ void initRules(){
     rules[TOKEN_STR]           = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_BOOL]          = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_CONST]         = {nullptr,     nullptr,   PREC_NONE};
-    rules[TOKEN_FINAL]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_WHILE]         = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_BREAK]         = {breakError,breakError,  PREC_NONE};
     rules[TOKEN_CONTINUE]      = {continueError,continueError,PREC_NONE};
