@@ -388,14 +388,11 @@ InterpretResult run(){
             case OP_INC_PRE: {
                 READ_BYTE();
                 Value key = (*vm.chunk -> constants.values);
+                printf("IP: %d\n", *vm.ip);
+                printf("Key: %s", AS_STRING(key) -> chars);
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
-                if (value.settable == ACC_CONST) {
-                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 if      (IS_FLOAT(value))   ++value.as.floating;
                 else if (IS_INTEGER(value)) ++value.as.integer;
@@ -411,11 +408,6 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
-                if (value.settable == ACC_CONST) {
-                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 if      (IS_FLOAT(value))   --value.as.floating;
                 else if (IS_INTEGER(value)) --value.as.integer;
@@ -430,11 +422,6 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
-                if (value.settable == ACC_CONST) {
-                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 Value oldValue = value;
                 if      (IS_FLOAT(value))   ++value.as.floating;
@@ -450,11 +437,6 @@ InterpretResult run(){
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
-                if (value.settable == ACC_CONST) {
-                    runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
-                    return INTERPRET_RUNTIME_ERROR;
-                }
-                else if (value.settable == ACC_FINAL) value.settable = ACC_CONST;
 
                 Value oldValue = value;
                 if      (IS_FLOAT(value))   --value.as.floating;

@@ -620,6 +620,8 @@ static void endScope() {
 
             compiler -> localMap.erase(remove);
         }
+
+    if (popAmount == 0) return;
     
     if (popAmount == 1) emitByte(OP_POP);
     
@@ -719,7 +721,6 @@ static void whileStatement() {
     expression();
 
     uint32_t exitJump = emitJump(OP_JUMP_IF_FALSE);
-    bool hasBody = parser.current.type == TOKEN_LEFT_BRACE;
 
     emitByte(OP_POP);
     
