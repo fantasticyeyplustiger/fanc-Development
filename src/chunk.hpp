@@ -36,10 +36,22 @@ enum OpCode : uint8_t {
     OP_GREATER_EQUAL,
     OP_LESS,
     OP_LESS_EQUAL,
-    OP_INC_POST, // increment
-    OP_INC_PRE,
-    OP_DEC_POST, // decrement
-    OP_DEC_PRE,
+    OP_INC_POST_GL, // increment
+    OP_INC_PRE_GL,
+    OP_DEC_POST_GL, // decrement
+    OP_DEC_PRE_GL,
+    OP_INC_POST_GL_LONG,
+    OP_INC_PRE_GL_LONG,
+    OP_DEC_POST_GL_LONG,
+    OP_DEC_PRE_GL_LONG,
+    OP_INC_POST_LOC, // local variants
+    OP_INC_PRE_LOC,
+    OP_DEC_POST_LOC,
+    OP_DEC_PRE_LOC,
+    OP_INC_POST_LOC_LONG,
+    OP_INC_PRE_LOC_LONG,
+    OP_DEC_POST_LOC_LONG,
+    OP_DEC_PRE_LOC_LONG,
     OP_ADD,
     OP_SUBTRACT,
     OP_MULTIPLY,

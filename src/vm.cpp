@@ -361,23 +361,17 @@ InterpretResult run(){
             case OP_DEFINE_GLOBAL_LONG_LONG: defineGlobal(READ_CONSTANT_LONG_LONG()); break;
 
             case OP_EQUAL: {
-                Value b = pop();
-                Value a = pop();
-                push(BOOL_VAL(valuesEqual(a, b)));
-                break;
+                push(BOOL_VAL(valuesEqual(pop(), pop()))); break;
             }
             case OP_NOT_EQUAL: {
-                Value b = pop();
-                Value a = pop();
-                push(BOOL_VAL(valuesNotEqual(a, b)));
-                break;
+                push(BOOL_VAL(valuesNotEqual(pop(), pop()))); break;
             }
             case OP_GREATER:        BINARY_OP_BOOL(>); break;
             case OP_GREATER_EQUAL:  BINARY_OP_BOOL(>=); break;
             case OP_LESS:           BINARY_OP_BOOL(<); break;
             case OP_LESS_EQUAL:     BINARY_OP_BOOL(<=); break;
 
-            case OP_INC_PRE: {
+            case OP_INC_PRE_GL: {
                 Value key = READ_CONSTANT();
                 Value value;
 
@@ -392,7 +386,7 @@ InterpretResult run(){
                 break;
             }
 
-            case OP_DEC_PRE: {
+            case OP_DEC_PRE_GL: {
                 Value key = READ_CONSTANT();
                 Value value;
 
@@ -405,7 +399,7 @@ InterpretResult run(){
                 break;
             }
 
-            case OP_INC_POST: {
+            case OP_INC_POST_GL: {
                 Value key = READ_CONSTANT();
                 Value value;
 
@@ -420,7 +414,7 @@ InterpretResult run(){
                 push(oldValue);
                 break;
             }
-            case OP_DEC_POST: {
+            case OP_DEC_POST_GL: {
                 Value key = READ_CONSTANT();
                 Value value;
 

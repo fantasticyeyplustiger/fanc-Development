@@ -915,23 +915,33 @@ uint32_t parseVariable(const char* errorMsg) {
 static void prefixIorD(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
-    if (parser.current.type == TOKEN_IDENTIFIER) {
+    if (parser.current.type != TOKEN_IDENTIFIER) 
+        errorAt(&parser.current, "Can only increment variables!");
 
-        std::string variable = parser.current.start;
-        variable.resize(parser.current.length);
+    std::string variable = parser.current.start;
+    variable.resize(parser.current.length);
+    
+    if (compiler -> localMap.find(variable) != compiler -> localMap.end()) {
+        uint16_t location = compiler -> localMap.find(variable) -> second;
 
-        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end())
+        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) 
             errorAt(&parser.current, "Can't change the value of a constant with ++ or --!");
 
-        emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE : OP_DEC_PRE);
+        if (location < UINT8_MAX)
+            emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE_LOC : OP_DEC_PRE_LOC);
+        else
+            emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE_LOC_LONG : OP_DEC_PRE_LOC_LONG);
     }
-    else
-        errorAt(&parser.current, "Can only increment variables!");
-    
+    else {
+        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) 
+            errorAt(&parser.current, "Can't change the value of a constant with ++ or --!");
+
+        emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE_GL : OP_DEC_PRE_GL);
+    }
 }
 
 static void postfixIorD(bool canAssign) {
-    uint8_t op = (parser.previous.type == TOKEN_INCREMENT) ? OP_INC_POST : OP_DEC_POST;
+    uint8_t op = (parser.previous.type == TOKEN_INCREMENT) ? OP_INC_POST_GL : OP_DEC_POST_GL;
 
     Chunk* chunk = currentChunk();
     

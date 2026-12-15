@@ -36,7 +36,6 @@ enum ValueType : uint8_t {
 
 struct Value {
     ValueType type;
-    AccessFlag settable = ACC_AVAILABLE;
 
     union {
         bool boolean;
@@ -80,11 +79,11 @@ struct Value {
 #define AS_INTEGER(value) ((value).as.integer)
 #define AS_OBJ(value)     ((value).as.obj)
 
-#define BOOL_VAL(value)   ((Value){VAL_BOOL, ACC_AVAILABLE, {.boolean = value}})
-#define NIL_VAL           ((Value){VAL_NIL, ACC_AVAILABLE, {.integer = 0}})
-#define INT_VAL(value)    ((Value){VAL_INTEGER, ACC_AVAILABLE, {.integer = value}})
-#define FLOAT_VAL(value)  ((Value){VAL_FLOAT, ACC_AVAILABLE, {.floating = value}})
-#define OBJ_VAL(value)    ((Value){VAL_OBJ, ACC_AVAILABLE, {.obj = value}})
+#define BOOL_VAL(value)   ((Value){VAL_BOOL, {.boolean = value}})
+#define NIL_VAL           ((Value){VAL_NIL, {.integer = 0}})
+#define INT_VAL(value)    ((Value){VAL_INTEGER, {.integer = value}})
+#define FLOAT_VAL(value)  ((Value){VAL_FLOAT, {.floating = value}})
+#define OBJ_VAL(value)    ((Value){VAL_OBJ, {.obj = value}})
 
 #define OBJ_TYPE(value)   (AS_OBJ(value) -> type)
 
@@ -113,8 +112,8 @@ ObjString* takeString(char* chars, uint32_t byteLength, uint32_t strLength);
 
 ObjString* copyString(const char* chars, uint32_t byteLength, uint32_t strLength);
 
-bool valuesEqual(Value a, Value b);
+bool valuesEqual(Value b, Value a);
 
-bool valuesNotEqual(Value a, Value b);
+bool valuesNotEqual(Value b, Value a);
 
 #endif

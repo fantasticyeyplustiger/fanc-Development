@@ -77,7 +77,7 @@ void ValueArray::free(){
     reset();
 }
 
-bool valuesEqual(Value a, Value b){
+bool valuesEqual(Value b, Value a){
     if (a.type != b.type) return false;
     switch (a.type) {
         case VAL_BOOL:    return AS_BOOL(a) == AS_BOOL(b);
@@ -89,7 +89,7 @@ bool valuesEqual(Value a, Value b){
     }
 }
 
-bool valuesNotEqual(Value a, Value b){
+bool valuesNotEqual(Value b, Value a){
     if (a.type != b.type) return true;
     switch (a.type) {
         case VAL_BOOL:    return AS_BOOL(a) != AS_BOOL(b);
