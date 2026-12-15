@@ -5,6 +5,7 @@
 #include "debug.hpp"
 #include "vm.hpp"
 #include "compiler.hpp"
+#include <cassert>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -39,11 +40,11 @@ void freeVM(){
 
 void push(Value value){
     *vm.stackTop = value;
-    vm.stackTop++;
+    ++vm.stackTop;
 }
 
 Value pop(){
-    vm.stackTop--;
+    --vm.stackTop;
     return *vm.stackTop;
 }
 
@@ -118,11 +119,6 @@ static bool getGlobal(const Value &key){
 
 // Returns true if it can't find key in vm.globals or key is not allowed to be set
 static bool setGlobal(Value &key){
-    if (key.settable == ACC_CONST) {
-        runtimeError("Cannot set constant '%s'!", AS_STRING(key) -> chars);
-        return true;
-    }
-
     if (vm.globals.set(key, peek(0))) {
         vm.globals.deleteEntry(key);
         runtimeError("Undefined variable '%s'!", AS_STRING(key) -> chars);
@@ -335,12 +331,10 @@ InterpretResult run(){
                 if (getGlobal(READ_CONSTANT())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
-
             case OP_GET_GLOBAL_LONG: {
                 if (getGlobal(READ_CONSTANT_LONG())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
-
             case OP_GET_GLOBAL_LONG_LONG: {
                 if (getGlobal(READ_CONSTANT_LONG_LONG())) return INTERPRET_RUNTIME_ERROR;
                 break;
@@ -350,12 +344,10 @@ InterpretResult run(){
                 if (setGlobal(READ_CONSTANT())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
-
             case OP_SET_GLOBAL_LONG: {
                 if (setGlobal(READ_CONSTANT_LONG())) return INTERPRET_RUNTIME_ERROR;
                 break;
             }
-
             case OP_SET_GLOBAL_LONG_LONG: {
                 if (setGlobal(READ_CONSTANT_LONG_LONG())) return INTERPRET_RUNTIME_ERROR;
                 break;
@@ -386,11 +378,10 @@ InterpretResult run(){
             case OP_LESS_EQUAL:     BINARY_OP_BOOL(<=); break;
 
             case OP_INC_PRE: {
-                READ_BYTE();
-                Value key = (*vm.chunk -> constants.values);
-                printf("IP: %d\n", *vm.ip);
-                printf("Key: %s", AS_STRING(key) -> chars);
+                Value key = READ_CONSTANT();
                 Value value;
+
+                READ_BYTE();
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
 
@@ -398,13 +389,11 @@ InterpretResult run(){
                 else if (IS_INTEGER(value)) ++value.as.integer;
                 push(value);
                 setGlobal(key);
-                pop();
                 break;
             }
 
             case OP_DEC_PRE: {
-                READ_BYTE();
-                Value key = (*vm.chunk -> constants.values);
+                Value key = READ_CONSTANT();
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
@@ -413,12 +402,11 @@ InterpretResult run(){
                 else if (IS_INTEGER(value)) --value.as.integer;
                 push(value);
                 setGlobal(key);
-                pop();
                 break;
             }
 
             case OP_INC_POST: {
-                Value key = (*vm.chunk -> constants.values);
+                Value key = READ_CONSTANT();
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
@@ -428,12 +416,12 @@ InterpretResult run(){
                 else if (IS_INTEGER(value)) ++value.as.integer;
                 push(value);
                 setGlobal(key);
-                pop();
+                pop(); // pops the incremented value to push the old value
                 push(oldValue);
                 break;
             }
             case OP_DEC_POST: {
-                Value key = (*vm.chunk -> constants.values);
+                Value key = READ_CONSTANT();
                 Value value;
 
                 if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;

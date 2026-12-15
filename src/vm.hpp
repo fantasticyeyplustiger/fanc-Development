@@ -23,7 +23,7 @@ struct VM {
     Table globals;
 
     VM() { stackTop = stack; }
-    VM(Chunk* chunk, uint8_t* ip) : chunk(chunk), ip(ip) {}
+    VM(Chunk* chunk, uint8_t* ip) : chunk(chunk), ip(ip) { stackTop = stack; }
 };
 
 extern VM vm;

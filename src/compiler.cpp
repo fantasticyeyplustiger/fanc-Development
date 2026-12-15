@@ -804,8 +804,12 @@ static void continueStatement() {
         return;
     }
 
+    uint16_t offset = compiler -> loopStartAddresses.back();
+    uint8_t highByte = offset >> 8 & 0xFF;
+    uint8_t lowByte = offset & 0xFF;
+
     emitByte(OP_JUMP);
-    emitBytes(compiler -> loopStartAddresses.back());
+    emitBytes(highByte, lowByte);
 
     nextIs(TOKEN_SEMICOLON);
 }
