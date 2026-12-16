@@ -173,6 +173,19 @@ InterpretResult interpret(const char* source){
     #undef TIME
 }
 
+static void incrementValue(Value* value, bool decrementing) {
+    if (decrementing) {
+        if (value -> type == VAL_FLOAT)        --value -> as.floating;
+        else if (value -> type == VAL_INTEGER) --value -> as.integer;
+        else runtimeError("Cannot decrement a non-number variable!");
+    }
+    else {
+        if (value -> type == VAL_FLOAT)        ++value -> as.floating;
+        else if (value -> type == VAL_INTEGER) ++value -> as.integer;
+        else runtimeError("Cannot increment a non-number variable!");
+    }
+}
+
 InterpretResult run(){
     #define READ_BYTE() (*vm.ip++)
     #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
@@ -371,62 +384,54 @@ InterpretResult run(){
             case OP_LESS:           BINARY_OP_BOOL(<); break;
             case OP_LESS_EQUAL:     BINARY_OP_BOOL(<=); break;
 
-            case OP_INC_PRE_GL: {
-                Value key = READ_CONSTANT();
-                Value value;
+            case OP_INCREMENT: {
 
-                READ_BYTE();
+                uint8_t flags = READ_BYTE();
 
-                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                bool decrementing = flags & INC_DECREMENT;
+                bool postFix      = flags & INC_POST_FIX;
+                bool isGlobal     = flags & INC_GLOBAL;
+                bool isLong       = flags & INC_LONG;
+                bool isLongLong   = flags & INC_LONG_LONG;
 
-                if      (IS_FLOAT(value))   ++value.as.floating;
-                else if (IS_INTEGER(value)) ++value.as.integer;
-                push(value);
-                setGlobal(key);
-                break;
-            }
+                if (isGlobal) {
 
-            case OP_DEC_PRE_GL: {
-                Value key = READ_CONSTANT();
-                Value value;
+                    Value globalKey;
 
-                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                    if (isLong) globalKey = READ_CONSTANT_LONG();
+                    else if (isLongLong) globalKey = READ_CONSTANT_LONG_LONG();
+                    else globalKey = READ_CONSTANT();
 
-                if      (IS_FLOAT(value))   --value.as.floating;
-                else if (IS_INTEGER(value)) --value.as.integer;
-                push(value);
-                setGlobal(key);
-                break;
-            }
+                    Value* value;
 
-            case OP_INC_POST_GL: {
-                Value key = READ_CONSTANT();
-                Value value;
+                    if (!vm.globals.get(globalKey, value)) return INTERPRET_RUNTIME_ERROR;
 
-                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
+                    if (postFix) {
+                        push(*value);
+                        incrementValue(value, decrementing);
+                    }
+                    else {
+                        incrementValue(value, decrementing);
+                        push(*value);
+                    }
+                    // no need to check for runtime error because of vm.globals.get above
+                    vm.globals.set(globalKey, *value);
+                }
 
-                Value oldValue = value;
-                if      (IS_FLOAT(value))   ++value.as.floating;
-                else if (IS_INTEGER(value)) ++value.as.integer;
-                push(value);
-                setGlobal(key);
-                pop(); // pops the incremented value to push the old value
-                push(oldValue);
-                break;
-            }
-            case OP_DEC_POST_GL: {
-                Value key = READ_CONSTANT();
-                Value value;
+                else {
+                    uint16_t localKey = (isLong) ? READ_SHORT() : uint8_t(READ_BYTE());
+                    Value* value = &vm.stack[localKey]; // = local value
 
-                if (!vm.globals.get(key, &value)) return INTERPRET_RUNTIME_ERROR;
-
-                Value oldValue = value;
-                if      (IS_FLOAT(value))   --value.as.floating;
-                else if (IS_INTEGER(value)) --value.as.integer;
-                push(value);
-                setGlobal(key);
-                pop();
-                push(oldValue);
+                    if (postFix) {
+                        push(*value);
+                        incrementValue(value, decrementing);
+                    }
+                    else {
+                        incrementValue(value, decrementing);
+                        push(*value);
+                    }
+                }
+                
                 break;
             }
 

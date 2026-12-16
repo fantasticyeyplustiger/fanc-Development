@@ -36,22 +36,15 @@ enum OpCode : uint8_t {
     OP_GREATER_EQUAL,
     OP_LESS,
     OP_LESS_EQUAL,
-    OP_INC_POST_GL, // increment
-    OP_INC_PRE_GL,
-    OP_DEC_POST_GL, // decrement
-    OP_DEC_PRE_GL,
-    OP_INC_POST_GL_LONG,
-    OP_INC_PRE_GL_LONG,
-    OP_DEC_POST_GL_LONG,
-    OP_DEC_PRE_GL_LONG,
-    OP_INC_POST_LOC, // local variants
-    OP_INC_PRE_LOC,
-    OP_DEC_POST_LOC,
-    OP_DEC_PRE_LOC,
-    OP_INC_POST_LOC_LONG,
-    OP_INC_PRE_LOC_LONG,
-    OP_DEC_POST_LOC_LONG,
-    OP_DEC_PRE_LOC_LONG,
+
+    // Flags:
+    // Decrement & 0x01
+    // Is postfix & 0x02
+    // Is global & 0x04
+    // Is long & 0x08
+    // Is long long & 0x16
+    OP_INCREMENT,
+
     OP_ADD,
     OP_SUBTRACT,
     OP_MULTIPLY,
@@ -64,6 +57,14 @@ enum OpCode : uint8_t {
     OP_JUMP_IF_TRUE,
     OP_LOOP,
     OP_RETURN
+};
+
+enum IncrementFlags : uint8_t {
+    INC_DECREMENT = 1,
+    INC_POST_FIX  = 1 << 1,
+    INC_GLOBAL    = 1 << 2,
+    INC_LONG      = 1 << 3,
+    INC_LONG_LONG = 1 << 4
 };
 
 struct Chunk {

@@ -174,15 +174,54 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
         case OP_LESS_EQUAL:
             return offset1Byte("OP_LESS_EQUAL", offset);
 
-        case OP_INC_PRE:
-            return offset1Byte("OP_INC_PRE", offset);
-        case OP_DEC_PRE:
-            return offset1Byte("OP_DEC_PRE", offset);
+        case OP_INCREMENT: {
+            offset = offset1Byte("OP_INCREMENT", offset);
 
-        case OP_INC_POST:
-            return offset1Byte("OP_INC_POST", offset);
-        case OP_DEC_POST:
-            return offset1Byte("OP_DEC_POST", offset);
+            printf("Increment Flags: ");
+
+            uint8_t flags = chunk -> code[offset];
+
+            bool decrementing = flags & INC_DECREMENT;
+            bool postFix      = flags & INC_POST_FIX;
+            bool isGlobal     = flags & INC_GLOBAL;
+            bool isLong       = flags & INC_LONG;
+            bool isLongLong   = flags & INC_LONG_LONG;
+
+            (decrementing) ? printf("Decrementing | ") : printf("Incrementing | ");
+            (postFix) ? printf("Post-Fix Op | ") : printf("Pre-Fix Op | ");
+            (isGlobal) ? printf("Global | ") : printf("Local | ");
+
+            uint32_t index;
+
+            if (isLongLong) {
+                uint8_t topByte = chunk -> code[offset + 1];
+                uint8_t middleTopByte = chunk -> code[offset + 2];
+                uint8_t middleBottomByte = chunk -> code[offset + 3];
+                uint8_t bottomByte = chunk -> code[offset + 4];
+
+                // combine all bytes into a 32 bit integer
+                uint32_t constant =
+
+                ((uint32_t) topByte << 24) |
+                ((uint32_t) middleTopByte << 16) |
+                ((uint32_t) middleBottomByte << 8) | bottomByte;
+
+                printf("Index: %d\n", constant);
+                return offset + 5;
+            }
+            else if (isLong) {
+                uint8_t highByte = chunk -> code[offset + 1];
+                uint8_t lowByte = chunk -> code[offset + 2];
+                uint16_t constant = ((uint16_t) highByte << 8) | lowByte;
+
+                printf("Index: %d\n", constant);
+                return offset + 3;
+            }
+            else {
+                printf("Index: %d\n", uint8_t(chunk -> code[offset + 1]));
+                return offset + 2;
+            }
+        }
 
         case OP_ADD:
             return offset1Byte("OP_ADD", offset);

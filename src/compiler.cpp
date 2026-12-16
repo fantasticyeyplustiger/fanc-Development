@@ -16,7 +16,7 @@
 struct Parser {
     Token current;
     Token previous;
-    Token prev2;
+    Token previousPrev[3];
     bool hadError = false;
     bool panicMode = false;
     bool stopPrecedence = false;
@@ -80,13 +80,17 @@ void Compiler::add(Token name){
 
 static void rollback() {
     parser.current = parser.previous;
-    parser.previous = parser.prev2;
+    parser.previous = parser.previousPrev[0];
+    parser.previousPrev[0] = parser.previousPrev[1];
+    parser.previousPrev[1] = parser.previousPrev[2];
     scanner.current = scanner.start;
     scanner.start = scanner.previous;
 }
 
 static void advance() {
-    parser.prev2 = parser.previous;
+    parser.previousPrev[2] = parser.previousPrev[1];
+    parser.previousPrev[1] = parser.previousPrev[0];
+    parser.previousPrev[0] = parser.previous;
     parser.previous = parser.current;
 
     // scans next token
@@ -241,12 +245,14 @@ static void defineVariable(uint32_t global){
     if (global < UINT8_MAX) emitBytes(OP_DEFINE_GLOBAL, uint8_t(global));
 
     else if (global < UINT16_MAX) {
+        compiler -> longAmountOfGlobals = true;
         emitByte(OP_DEFINE_GLOBAL_LONG);
         emitByte(uint8_t((global >> 8) & 0xFF));
         emitByte(uint8_t(global & 0xFF));
     }
 
     else [[unlikely]] {
+        compiler -> longLongAmountOfGlobals = true;
         emitByte(OP_DEFINE_GLOBAL_LONG_LONG);
         emitBytes(
             uint8_t((global >> 24) & 0xFF),
@@ -739,6 +745,10 @@ static void whileStatement() {
 static void forStatement(){
 
     compiler -> scopeDepth++;
+    compiler -> inForStatements++;
+
+    // optional
+    bool hasOpeningParen = nextIs(TOKEN_LEFT_PAREN);
 
     // Creates initializer
     if (nextIsVarDeclaration()) varDeclaration();
@@ -777,12 +787,18 @@ static void forStatement(){
         patchJump(bodyJump);
     }
 
+    // technically optional but i think it lowk looks ugly without it so we do this
+    if (nextIs(TOKEN_RIGHT_PAREN) && !hasOpeningParen)
+        error("Closing ')' requires an opening '(' before it in 'for' statement!");
+
     statement();
 
     emitBreakStatements();
 
+    emitLoop(loopStart);
     endScope();
 
+    compiler -> inForStatements--;
     compiler -> loopStartAddresses.pop_back();
 }
 
@@ -843,7 +859,12 @@ void parsePrecedence(Precedence precedence) {
     if (prefixRule == nullptr){
         
         switch (parser.previous.type) {
-            // Only possible in this instance
+            case TOKEN_RIGHT_PAREN:
+                if (compiler -> inForStatements > 0) return;
+                else error("Closing ')' requires an opening '(' before it!");
+                break;
+
+            // Only possible in this case
             case TOKEN_ELIF:
             case TOKEN_ELSE: error("Add curly braces when prior 'if' contains more than one statement!"); break;
             default: error("Expected expression!");
@@ -915,61 +936,209 @@ uint32_t parseVariable(const char* errorMsg) {
 static void prefixIorD(bool canAssign) {
     TokenType operatorType = parser.previous.type;
 
-    if (parser.current.type != TOKEN_IDENTIFIER) 
+    if (parser.current.type != TOKEN_IDENTIFIER) {
         errorAt(&parser.current, "Can only increment variables!");
+        return;
+    }
 
     std::string variable = parser.current.start;
     variable.resize(parser.current.length);
+
+    emitByte(OP_INCREMENT);
+
+    uint8_t flags = (operatorType == TOKEN_INCREMENT) ? 0 : INC_DECREMENT;
     
     if (compiler -> localMap.find(variable) != compiler -> localMap.end()) {
         uint16_t location = compiler -> localMap.find(variable) -> second;
 
-        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) 
-            errorAt(&parser.current, "Can't change the value of a constant with ++ or --!");
+        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
 
-        if (location < UINT8_MAX)
-            emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE_LOC : OP_DEC_PRE_LOC);
-        else
-            emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE_LOC_LONG : OP_DEC_PRE_LOC_LONG);
+            errorAt(&parser.current, msg.c_str());
+        }
+
+        if (location >= UINT8_MAX)
+            flags |= INC_LONG;    
     }
     else {
-        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) 
-            errorAt(&parser.current, "Can't change the value of a constant with ++ or --!");
 
-        emitByte((operatorType == TOKEN_INCREMENT) ? OP_INC_PRE_GL : OP_DEC_PRE_GL);
+        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
+
+            errorAt(&parser.current, msg.c_str());
+        }
+
+        flags |= INC_GLOBAL;
+
+        if (compiler -> longLongAmountOfGlobals)
+            flags |= (INC_LONG_LONG | INC_LONG);
+
+        else if (compiler -> longAmountOfGlobals)
+            flags |= INC_LONG;
     }
+
+    emitByte(flags);
 }
 
 static void postfixIorD(bool canAssign) {
-    uint8_t op = (parser.previous.type == TOKEN_INCREMENT) ? OP_INC_POST_GL : OP_DEC_POST_GL;
+    uint8_t flags = (parser.previous.type == TOKEN_INCREMENT) ? 0 : INC_DECREMENT;
+
+    flags |= INC_POST_FIX;
 
     Chunk* chunk = currentChunk();
     
+    // 0 (aka chunk -> count) would be from current, undefined bytecode instruction
+    // -1 would be location operand
+    // -2 would be OP_GET_GLOBAL or OP_GET_LOCAL bytecode instruction
     uint32_t index = chunk -> count - 2;
     uint8_t lastOpCode = chunk -> code[index];
 
-    switch (lastOpCode) {
-        case OP_GET_GLOBAL: {
+    if (parser.incremented) {
+        parser.incremented = false;
+        parser.stopPrecedence = true;    
+    }
 
-            if (parser.incremented) {
-                parser.incremented = false;
-                parser.stopPrecedence = true;
-                break;
-            }
+    std::string variable = parser.previousPrev[0].start;
+    variable.resize(parser.previousPrev[0].length);
 
-            std::string variable = parser.prev2.start;
-            variable.resize(parser.prev2.length);
+    if (lastOpCode == OP_GET_GLOBAL) {
 
-            if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end())
-                errorAt(&parser.prev2, "Can't change the value of a constant with ++ or --!");
+        flags |= INC_GLOBAL;
 
-            chunk -> count--;
-            chunk -> code[index] = op;
-            break;}
-        default:
-            if (parser.current.type != TOKEN_IDENTIFIER)
-                error("Can only increment variables!");
-            else parser.stopPrecedence = true;
+        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
+
+            errorAt(&parser.previousPrev[0], msg.c_str());
+        }
+
+        // Otherwise, location of variable is lost
+        emitByte(chunk -> code[index + 1]);
+
+        chunk -> code[index] = OP_INCREMENT;
+        chunk -> code[++index] = flags;
+        return;
+    }
+    else if (lastOpCode == OP_GET_LOCAL) {
+
+        // if OP_GET_LOCAL already emitted variable definitely exists in map
+        uint16_t location = compiler -> localMap.find(variable) -> second;
+
+        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
+
+            errorAt(&parser.previousPrev[0], msg.c_str());
+        }
+        
+        emitByte(chunk -> code[index + 1]);
+
+        chunk -> code[index] = OP_INCREMENT;
+        chunk -> code[++index] = flags;
+        return;
+    }
+
+    // go backwards in chunk's code even further to check for a long operand
+    lastOpCode = chunk -> code[--index];
+    variable = parser.previousPrev[1].start;
+    variable.resize(parser.previousPrev[1].length);
+
+    if (lastOpCode == OP_GET_GLOBAL_LONG) {
+
+        flags |= INC_GLOBAL | INC_LONG;
+
+        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
+
+            errorAt(&parser.previousPrev[1], msg.c_str());
+        }
+
+        uint8_t lowByte = chunk -> code[index + 1];
+        emitByte(chunk -> code[index + 2]);
+
+        // Goes from
+        // OP_GET_GLOBAL_LONG | OPERAND_BYTE | OPERAND_BYTE
+        // to
+        // OP_INCREMENT       | FLAGS        | OPERAND_BYTE | OPERAND_BYTE
+
+        chunk -> code[index] = OP_INCREMENT;
+        chunk -> code[++index] = flags;
+        chunk -> code[++index] = lowByte;
+        return;
+    }
+    else if (lastOpCode == OP_GET_LOCAL_LONG) {
+        flags |= INC_LONG;
+
+        // if OP_GET_LOCAL already emitted variable definitely exists in map
+        uint16_t location = compiler -> localMap.find(variable) -> second;
+
+        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
+
+            errorAt(&parser.previousPrev[1], msg.c_str());
+        }
+        
+        uint8_t lowByte = chunk -> code[index + 1];
+        emitByte(chunk -> code[index + 2]);
+
+        // Goes from
+        // OP_GET_LOCAL_LONG | OPERAND_BYTE | OPERAND_BYTE
+        // to
+        // OP_INCREMENT      | FLAGS        | OPERAND_BYTE | OPERAND_BYTE
+
+        chunk -> code[index] = OP_INCREMENT;
+        chunk -> code[++index] = flags;
+        chunk -> code[++index] = lowByte;
+        return;
+    }
+
+    // go backwards in chunk's code even further to check for a long long operand
+    index -= 2; // long long is 2 bytecodes less, not 1
+    lastOpCode = chunk -> code[index];
+    variable = parser.previousPrev[2].start;
+    variable.resize(parser.previousPrev[2].length);
+
+    if (lastOpCode == OP_GET_GLOBAL_LONG_LONG) {
+        flags |= INC_GLOBAL | INC_LONG | INC_LONG_LONG;
+
+        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+            std::string msg = "Can't change the value of constant '";
+            msg += variable + "' with ";
+            msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
+
+            errorAt(&parser.previousPrev[2], msg.c_str());
+        }
+
+        uint8_t highByte = chunk -> code[index + 3];
+        uint8_t midByte  = chunk -> code[index + 2];
+        uint8_t lowByte  = chunk -> code[index + 3];
+        emitByte(chunk -> code[index + 4]);
+
+        // Goes from
+        // OP_GET_GLOBAL_LONG_LONG | OPERAND_BYTE | OPERAND_BYTE | OPERAND_BYTE | OPERAND_BYTE
+        // to
+        // OP_INCREMENT            | FLAGS        | OPERAND_BYTE | OPERAND_BYTE | OPERAND_BYTE | OPERAND_BYTE
+
+        chunk -> code[index] = OP_INCREMENT;
+        chunk -> code[++index] = flags;
+        chunk -> code[++index] = highByte;
+        chunk -> code[++index] = midByte;
+        chunk -> code[++index] = lowByte;
+    }
+    else {
+        if (parser.current.type != TOKEN_IDENTIFIER)
+            error("Can only increment variables!");
+        else parser.stopPrecedence = true;
     }
 
 }
