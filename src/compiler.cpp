@@ -757,6 +757,10 @@ static void forStatement(){
     // semicolon is optional
     nextIs(TOKEN_SEMICOLON);
 
+    // technically optional but i think it lowk looks ugly without it so we do this
+    if (!hasOpeningParen && nextIs(TOKEN_RIGHT_PAREN))
+        error("Closing ')' requires an opening '(' before it in 'for' statement!");
+
     uint32_t loopStart = currentChunk() -> count;
     int32_t exitJump = -1;
     compiler -> loopStartAddresses.push_back(loopStart);
@@ -768,34 +772,36 @@ static void forStatement(){
         emitByte(OP_POP);
     }
 
-    emitLoop(loopStart);
+    // technically optional but i think it lowk looks ugly without it so we do this
+    if (!hasOpeningParen && nextIs(TOKEN_RIGHT_PAREN))
+        error("Closing ')' requires an opening '(' before it in 'for' statement!");
 
-    // sends condition
-    if (exitJump != -1) {
-        patchJump(exitJump);
-        emitByte(OP_POP);
-    }
-
-    if (!nextIs(TOKEN_RIGHT_BRACE)) {
-        uint32_t bodyJump = emitJump(OP_JUMP);
+    else if (!nextIs(TOKEN_RIGHT_BRACE) && !nextIs(TOKEN_RIGHT_PAREN)) {
+        uint32_t bodyJump = emitJump(OP_JUMP); // jumps over increment expression
         uint32_t incrementStart = currentChunk() -> count;
         expression();
         emitByte(OP_POP);
         
-        emitLoop(loopStart);
+        emitLoop(loopStart); // loops back to condition
         loopStart = incrementStart;
         patchJump(bodyJump);
     }
 
-    // technically optional but i think it lowk looks ugly without it so we do this
+    // need to check once again, but make sure to consume it (no short circuit)
     if (nextIs(TOKEN_RIGHT_PAREN) && !hasOpeningParen)
         error("Closing ')' requires an opening '(' before it in 'for' statement!");
 
     statement();
 
-    emitBreakStatements();
-
     emitLoop(loopStart);
+
+    // jumps over increment expression
+    if (exitJump != -1) {
+        patchJump(exitJump);
+        emitByte(OP_POP);
+    }
+
+    emitBreakStatements();
     endScope();
 
     compiler -> inForStatements--;
@@ -839,14 +845,17 @@ static void prefixIorD(bool canAssign);
 void parsePrefixIncrement(bool canAssign) {
     if (parser.current.type != TOKEN_IDENTIFIER) return;
 
-    namedVariable(parser.current, canAssign);
+    advance();
 
     if (canAssign && nextIs(TOKEN_EQUAL))
         error("Invalid assignment target!");
 
     parser.incremented = true;
     synchronize();
-    parsePrecedence(PREC_ASSIGNMENT);
+    advance();
+
+    ParseFn prefixRule = getRule(parser.previous.type) -> prefix;
+    
 }
 
 void parsePrecedence(Precedence precedence) {
@@ -960,7 +969,10 @@ static void prefixIorD(bool canAssign) {
         }
 
         if (location >= UINT8_MAX)
-            flags |= INC_LONG;    
+            flags |= INC_LONG;
+
+        emitByte(flags);
+        emitBytes(location);
     }
     else {
 
@@ -971,6 +983,8 @@ static void prefixIorD(bool canAssign) {
 
             errorAt(&parser.current, msg.c_str());
         }
+        else if (compiler -> globals.find(variable) == compiler -> globals.end()) 
+            errorAt(&parser.current, "Cannot increment undefined variable!");
 
         flags |= INC_GLOBAL;
 
@@ -979,9 +993,13 @@ static void prefixIorD(bool canAssign) {
 
         else if (compiler -> longAmountOfGlobals)
             flags |= INC_LONG;
-    }
 
-    emitByte(flags);
+        emitByte(flags);
+
+        uint32_t args = identifierConstant(&parser.current);
+
+        emitBytes(args);
+    }
 }
 
 static void postfixIorD(bool canAssign) {
