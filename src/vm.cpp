@@ -155,7 +155,7 @@ InterpretResult interpret(const char* source){
 
     auto runStart = TIME();
 
-    InterpretResult result = run();
+    InterpretResult result = run(chunk.code);
 
     auto runEnd = TIME();
     auto runElapsed = runEnd - runStart;
@@ -186,7 +186,7 @@ static void incrementValue(Value* value, bool decrementing) {
     }
 }
 
-InterpretResult run(){
+InterpretResult run(uint8_t* ip){
     #define READ_BYTE() (*vm.ip++)
     #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
     #define READ_CONSTANT() (vm.chunk -> constants.values[READ_BYTE()])
@@ -402,20 +402,20 @@ InterpretResult run(){
                     else if (isLongLong) globalKey = READ_CONSTANT_LONG_LONG();
                     else globalKey = READ_CONSTANT();
 
-                    Value* value;
+                    Value value;
 
-                    if (!vm.globals.get(globalKey, value)) return INTERPRET_RUNTIME_ERROR;
+                    if (!vm.globals.get(globalKey, &value)) return INTERPRET_RUNTIME_ERROR;
 
                     if (postFix) {
-                        push(*value);
-                        incrementValue(value, decrementing);
+                        push(value);
+                        incrementValue(&value, decrementing);
                     }
                     else {
-                        incrementValue(value, decrementing);
-                        push(*value);
+                        incrementValue(&value, decrementing);
+                        push(value);
                     }
                     // no need to check for runtime error because of vm.globals.get above
-                    vm.globals.set(globalKey, *value);
+                    vm.globals.set(globalKey, value);
                 }
 
                 else {

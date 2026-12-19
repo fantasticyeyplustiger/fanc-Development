@@ -311,6 +311,7 @@ static void string(bool canAssign) {
 }
 
 // Returns a value's address. Value is always an ObjString.
+// Writes a constant to currentChunk().
 static uint32_t identifierConstant(Token* name){
     return currentChunk() ->
         writeConstant(
@@ -842,20 +843,19 @@ static ParseRule* getRule(TokenType type) {
 
 static void prefixIorD(bool canAssign);
 
-void parsePrefixIncrement(bool canAssign) {
-    if (parser.current.type != TOKEN_IDENTIFIER) return;
+bool parsePrefixIncrement(bool canAssign) {
+    if (parser.current.type != TOKEN_IDENTIFIER) return true;
 
-    advance();
+    advance(); // prefix increment calculates variable
 
     if (canAssign && nextIs(TOKEN_EQUAL))
         error("Invalid assignment target!");
 
     parser.incremented = true;
     synchronize();
-    advance();
 
-    ParseFn prefixRule = getRule(parser.previous.type) -> prefix;
-    
+    // Means expression ended and shouldn't parse precedence if true
+    return getRule(parser.current.type) -> infix == nullptr;
 }
 
 void parsePrecedence(Precedence precedence) {
@@ -881,14 +881,11 @@ void parsePrecedence(Precedence precedence) {
 
         return;
     }
-    // increment has two different precedences, so this solves prefix increment
-    else if (prefixRule == prefixIorD) {
-        prefixRule(canAssign);
-        parsePrefixIncrement(canAssign);
-        return;
-    }
 
     prefixRule(canAssign);
+
+    // increment operator has two different precedences, so this fixes it
+    if (prefixRule == prefixIorD && parsePrefixIncrement(canAssign)) return;
 
     while (precedence <= getRule(parser.current.type) -> precedence){
         advance();
@@ -995,10 +992,7 @@ static void prefixIorD(bool canAssign) {
             flags |= INC_LONG;
 
         emitByte(flags);
-
-        uint32_t args = identifierConstant(&parser.current);
-
-        emitBytes(args);
+        identifierConstant(&parser.current);
     }
 }
 
@@ -1009,7 +1003,7 @@ static void postfixIorD(bool canAssign) {
 
     Chunk* chunk = currentChunk();
     
-    // 0 (aka chunk -> count) would be from current, undefined bytecode instruction
+    // 0 (aka chunk -> count) would be from the current, undefined bytecode instruction
     // -1 would be location operand
     // -2 would be OP_GET_GLOBAL or OP_GET_LOCAL bytecode instruction
     uint32_t index = chunk -> count - 2;
@@ -1038,8 +1032,12 @@ static void postfixIorD(bool canAssign) {
         // Otherwise, location of variable is lost
         emitByte(chunk -> code[index + 1]);
 
+        disassembleChunk(chunk, "PRE-INCREMENT");
+
         chunk -> code[index] = OP_INCREMENT;
         chunk -> code[++index] = flags;
+
+        disassembleChunk(chunk, "POST-INCREMENT");
         return;
     }
     else if (lastOpCode == OP_GET_LOCAL) {
