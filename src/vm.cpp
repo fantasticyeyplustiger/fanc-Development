@@ -155,7 +155,7 @@ InterpretResult interpret(const char* source){
 
     auto runStart = TIME();
 
-    InterpretResult result = run(chunk.code);
+    InterpretResult result = run();
 
     auto runEnd = TIME();
     auto runElapsed = runEnd - runStart;
@@ -186,7 +186,7 @@ static void incrementValue(Value* value, bool decrementing) {
     }
 }
 
-InterpretResult run(uint8_t* ip){
+InterpretResult run(){
     #define READ_BYTE() (*vm.ip++)
     #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
     #define READ_CONSTANT() (vm.chunk -> constants.values[READ_BYTE()])
