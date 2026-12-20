@@ -247,20 +247,14 @@ static void defineVariable(uint32_t global){
     else if (global < UINT16_MAX) {
         compiler -> longAmountOfGlobals = true;
         emitByte(OP_DEFINE_GLOBAL_LONG);
-        emitByte(uint8_t((global >> 8) & 0xFF));
-        emitByte(uint8_t(global & 0xFF));
     }
 
     else [[unlikely]] {
         compiler -> longLongAmountOfGlobals = true;
         emitByte(OP_DEFINE_GLOBAL_LONG_LONG);
-        emitBytes(
-            uint8_t((global >> 24) & 0xFF),
-            uint8_t((global >> 16) & 0xFF),
-            uint8_t((global >> 8)  & 0xFF),
-            uint8_t( global & 0xFF)
-        );
     }
+
+    emitBytes(global);
 }
 
 static void binary(bool canAssign){
@@ -336,7 +330,7 @@ inline static bool existsInGlobals(std::string name) {
     return compiler -> globals.find(name) != compiler -> globals.end();
 }
 
-static int32_t resolveLocal(Token &name) {
+static int32_t resolveLocal(Token &name, bool &isLocal) {
 
     auto aStr = std::string(name.start);
 
@@ -345,24 +339,24 @@ static int32_t resolveLocal(Token &name) {
     auto it = compiler -> localMap.find(aStr);
 
     // If it's in localMap, it's already resolved.
-    if (it != compiler -> localMap.end())
+    if (it != compiler -> localMap.end()) {
+        isLocal = true;
         return it -> second;
+    }
 
-    if (compiler -> count == 0) return -1; // No local variables
+    if (compiler -> count == 0) return 0; // No local variables
 
     for (int32_t i = compiler -> count - 1; i >= 0; --i) {
         Local* local = &compiler -> locals[i];
             
         if (identifiersEqual(name, local -> name)) {
 
-            bool exists;
-
             if (local -> depth == -1) {
 
                 if (existsInGlobals(local -> name)) {
                     local -> location = i;
                     compiler -> localMap.insert({local -> name, i});
-                    return -1; // If depth is -1, variable hasn't been initialized yet.
+                    return 0; // If depth is -1, variable hasn't been initialized yet.
                 }
                 else
                     error("Can't read local variable in its own initializer!");
@@ -370,18 +364,19 @@ static int32_t resolveLocal(Token &name) {
 
             local -> location = i;
             compiler -> localMap.insert({local -> name, i});
+            isLocal = true;
             return i;
         }
     }
 
-    return -1;
+    return 0;
 }
 
 static void namedVariable(Token name, bool canAssign) {
 
+    bool isLocal = false;
     uint8_t getOp, setOp;
-    int32_t arg = resolveLocal(name);
-    bool isLocal = arg != -1;
+    uint32_t arg = resolveLocal(name, isLocal);
 
     if (isLocal){
 
@@ -543,7 +538,11 @@ static void constDeclaration(){
 
     nextIs(TOKEN_SEMICOLON);
 
-    compiler -> globalConstants.insert(name);
+    if (compiler -> scopeDepth > 0)
+        compiler -> localConstants.insert(uint16_t(global));
+    else
+        compiler -> globalConstants.insert(name);
+
     defineVariable(global);
 }
 
@@ -560,7 +559,6 @@ static void letDeclaration(){
 
 static void varDeclaration(){
     uint32_t global = parseVariable("Expected variable name!");
-    Token name = parser.previous;
 
     if (nextIs(TOKEN_EQUAL)) {
         expression();
@@ -753,7 +751,10 @@ static void forStatement(){
 
     // Creates initializer
     if (nextIsVarDeclaration()) varDeclaration();
-    else if (nextIs(TOKEN_CONST)) error("Constant cannot be declared as for statement initializer!");
+    else if (nextIs(TOKEN_CONST)) {
+        error("Constant cannot be declared as for statement initializer!");
+        constDeclaration(); // Parse it anyway
+    }
 
     // semicolon is optional
     nextIs(TOKEN_SEMICOLON);
@@ -962,7 +963,8 @@ static void prefixIorD(bool canAssign) {
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
 
-            errorAt(&parser.current, msg.c_str());
+            fprintf(stderr, "[Line %d] Error: ", parser.current.line);
+            fprintf(stderr, msg.c_str());
         }
 
         if (location >= UINT8_MAX)
@@ -993,6 +995,9 @@ static void prefixIorD(bool canAssign) {
 
         emitByte(flags);
         identifierConstant(&parser.current);
+        
+        // For some reason it adds an extra unneeded byte so we just make sure we override it
+        currentChunk() -> count--;
     }
 }
 
@@ -1032,12 +1037,11 @@ static void postfixIorD(bool canAssign) {
         // Otherwise, location of variable is lost
         emitByte(chunk -> code[index + 1]);
 
-        disassembleChunk(chunk, "PRE-INCREMENT");
-
         chunk -> code[index] = OP_INCREMENT;
         chunk -> code[++index] = flags;
 
-        disassembleChunk(chunk, "POST-INCREMENT");
+        disassembleChunk(currentChunk(), "Post-Emit");
+
         return;
     }
     else if (lastOpCode == OP_GET_LOCAL) {

@@ -207,7 +207,7 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
                 ((uint32_t) middleBottomByte << 8) | bottomByte;
 
                 printf("Index: %d\n", constant);
-                return offset + 4;
+                return offset + 5;
             }
             else if (isLong) {
                 uint8_t highByte = chunk -> code[offset + 1];
@@ -215,11 +215,11 @@ uint32_t disassembleInstruction(Chunk *chunk, uint32_t offset){
                 uint16_t constant = ((uint16_t) highByte << 8) | lowByte;
 
                 printf("Index: %d\n", constant);
-                return offset + 2;
+                return offset + 3;
             }
             else {
                 printf("Index: %d\n", uint8_t(chunk -> code[offset + 1]));
-                return offset + 1;
+                return offset + 2;
             }
         }
 
