@@ -1,30 +1,8 @@
 #ifndef fanc_value
 #define fanc_value
 
-//#include "fanc_common.hpp"
+#include "fanc_common.hpp"
 #include <stdint.h>
-
-enum AccessFlag : uint8_t {
-    ACC_AVAILABLE,
-    ACC_FINAL,
-    ACC_CONST
-};
-
-enum ObjType : uint8_t {
-    OBJ_STRING,
-};
-
-struct Obj {
-    ObjType type;
-    struct Obj* next;
-    uint32_t hash;
-};
-
-struct ObjString : Obj {
-    uint32_t length; // Amount of characters in the string.
-    uint32_t byteLength; // True byte length. Accounts for UTF-8 characters.
-    char* chars; // Contents of string.
-};
 
 enum ValueType : uint8_t {
     VAL_BOOL,
@@ -33,6 +11,8 @@ enum ValueType : uint8_t {
     VAL_FLOAT,
     VAL_OBJ
 };
+
+typedef struct Obj obj;
 
 struct Value {
     ValueType type;
@@ -87,15 +67,6 @@ struct Value {
 
 #define OBJ_TYPE(value)   (AS_OBJ(value) -> type)
 
-static inline bool isObjType(Value value, ObjType type) {
-    return IS_OBJ(value) && AS_OBJ(value) -> type == type;
-}
-
-#define IS_STRING(value)       isObjType(value, OBJ_STRING)
-
-#define AS_STRING(value)       ((ObjString*)AS_OBJ(value))
-#define AS_CSTRING(value)      (((ObjString*)AS_OBJ(value))->chars)
-
 struct ValueArray {
     uint32_t capacity = 0;
     uint32_t count = 0;
@@ -107,10 +78,6 @@ struct ValueArray {
     void free(); // Frees from memory.
     void reset() {capacity = 0; count = 0; values = nullptr;} // Sets all values to default.
 };
-
-ObjString* takeString(char* chars, uint32_t byteLength, uint32_t strLength);
-
-ObjString* copyString(const char* chars, uint32_t byteLength, uint32_t strLength);
 
 bool valuesEqual(Value b, Value a);
 

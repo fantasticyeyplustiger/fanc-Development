@@ -1,11 +1,14 @@
 #ifndef fanc_vm
 #define fanc_vm
 
+#include "fanc_common.hpp"
 #include "chunk.hpp"
 #include "value.hpp"
 #include "table.hpp"
 
 #define STACK_MAX 65535
+
+#define FRAMES_MAX 256
 
 enum InterpretResult {
     INTERPRET_OK,
@@ -13,9 +16,16 @@ enum InterpretResult {
     INTERPRET_RUNTIME_ERROR
 };
 
+struct CallFrame {
+    ObjFunction* function;
+    uint8_t* ip; // instruction pointer currently being read
+    Value* slots;
+};
+
 struct VM {
-    Chunk* chunk = nullptr; // chunk currently being read
-    uint8_t* ip = nullptr; // instruction pointer
+    CallFrame frames[FRAMES_MAX];
+    uint32_t frameCount = 0;
+
     Value stack[STACK_MAX];
     Value* stackTop;
     Obj* objects = nullptr;
@@ -23,7 +33,6 @@ struct VM {
     Table globals;
 
     VM() { stackTop = stack; }
-    VM(Chunk* chunk, uint8_t* ip) : chunk(chunk), ip(ip) { stackTop = stack; }
 };
 
 extern VM vm;

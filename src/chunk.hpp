@@ -1,7 +1,6 @@
 #ifndef fanc_chunk
 #define fanc_chunk
-
-//#include "fanc_common.hpp"
+#include "fanc_common.hpp"
 #include "value.hpp"
 #include <cstdint>
 #include <map>
@@ -99,6 +98,4 @@ struct Chunk {
     private:
         uint32_t currentLine = 0;
 };
-
-
 #endif

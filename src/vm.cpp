@@ -2,6 +2,7 @@
 //#include "fanc_common.hpp"
 #include "memory.hpp"
 #include "value.hpp"
+#include "object.hpp"
 #include "debug.hpp"
 #include "vm.hpp"
 #include "compiler.hpp"
@@ -26,8 +27,9 @@ static void runtimeError(const char* format, ...) {
     va_end(args);
     fputs("\n", stderr);
 
-    size_t instruction = vm.ip - vm.chunk -> code - 1;
-    uint32_t line = getLineAt(vm.chunk, instruction);
+    CallFrame* frame = &vm.frames[vm.frameCount - 1];
+    size_t instruction = frame -> ip - frame -> function -> chunk.code - 1;
+    uint32_t line = getLineAt(&frame -> function -> chunk, instruction);
     fprintf(stderr, "[line %d] in script\n", line);
     resetStack();
 }
@@ -137,21 +139,22 @@ InterpretResult interpret(const char* source){
 
     #define TIME() (std::chrono::steady_clock::now())
 
-    Chunk chunk;
-    Compiler compiler;
-
     auto compileStart = TIME();
 
-    if (!compile(source, &chunk, &compiler)){
-        chunk.free();
-        return INTERPRET_COMPILE_ERROR;
-    }
+    ObjFunction* function = compile(source);
 
     auto compileEnd = TIME();
-    auto compileElapsed = compileEnd - compileStart;
 
-    vm.chunk = &chunk;
-    vm.ip = vm.chunk -> code;
+    if (function == nullptr) return INTERPRET_COMPILE_ERROR;
+
+    push(OBJ_VAL(function));
+
+    CallFrame* frame = &vm.frames[vm.frameCount++];
+    frame -> function = function;
+    frame -> ip = function -> chunk.code;
+    frame -> slots = vm.stack;
+
+    auto compileElapsed = compileEnd - compileStart;
 
     auto runStart = TIME();
 
@@ -164,9 +167,6 @@ InterpretResult interpret(const char* source){
     auto runElapsedMs = std::chrono::duration_cast<std::chrono::microseconds>(runElapsed).count();
 
     printf("Compile Time: %lld us\nRun Time: %lld us", compileElapsedMs, runElapsedMs);
-
-
-    chunk.free();
 
     return result;
 
@@ -187,11 +187,14 @@ static void incrementValue(Value* value, bool decrementing) {
 }
 
 InterpretResult run(){
-    #define READ_BYTE() (*vm.ip++)
-    #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
-    #define READ_CONSTANT() (vm.chunk -> constants.values[READ_BYTE()])
-    #define READ_CONSTANT_LONG() (vm.chunk -> constants.values[(uint16_t) READ_BYTE() << 8 | READ_BYTE()])
-    #define READ_CONSTANT_LONG_LONG() (vm.chunk -> constants.values[(uint32_t) READ_BYTE() << 24 | \
+
+    CallFrame* frame = &vm.frames[vm.frameCount - 1];
+
+    #define READ_BYTE() (*frame -> ip++)
+    #define READ_SHORT() (frame -> ip += 2, (uint16_t)((frame -> ip[-2] << 8) | frame -> ip[-1]))
+    #define READ_CONSTANT() (frame -> function -> chunk.constants.values[READ_BYTE()])
+    #define READ_CONSTANT_LONG() (frame -> function -> chunk.constants.values[(uint16_t) READ_BYTE() << 8 | READ_BYTE()])
+    #define READ_CONSTANT_LONG_LONG() (frame -> function -> chunk.constants.values[(uint32_t) READ_BYTE() << 24 | \
             (uint32_t) READ_BYTE() << 16 | (uint32_t) READ_BYTE() << 8 | READ_BYTE()])
 
     //genuine necromancy called macros
@@ -321,22 +324,22 @@ InterpretResult run(){
             }
 
             case OP_GET_LOCAL:{
-                push(vm.stack[uint8_t(READ_BYTE())]);
+                push(frame -> slots[uint8_t(READ_BYTE())]);
                 break;
             }
 
             case OP_GET_LOCAL_LONG: {
                 READ_SHORT();
                 uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
-                push(vm.stack[slot]);
+                push(frame -> slots[slot]);
                 break;
             }
 
-            case OP_SET_LOCAL: vm.stack[READ_BYTE() + 1] = peek(0); break;
+            case OP_SET_LOCAL: frame -> slots[READ_BYTE() + 1] = peek(0); break;
 
             case OP_SET_LOCAL_LONG: {
                 uint16_t slot = (uint16_t) READ_BYTE() << 8 | READ_BYTE();
-                vm.stack[slot + 1] = peek(0);
+                frame -> slots[slot + 1] = peek(0);
                 break;
             }
 
@@ -493,21 +496,21 @@ InterpretResult run(){
                 break;
             }
             case OP_JUMP: {
-                vm.ip += uint16_t(READ_SHORT());
+                frame -> ip += uint16_t(READ_SHORT());
                 break;
             }
             case OP_JUMP_IF_FALSE: {
                 uint16_t offset = READ_SHORT();
-                if (isFalsey(peek(0))) vm.ip += offset;
+                if (isFalsey(peek(0))) frame -> ip += offset;
                 break;
             }
             case OP_JUMP_IF_TRUE: {
                 uint16_t offset = READ_SHORT();
-                if (!isFalsey(peek(0))) vm.ip += offset;
+                if (!isFalsey(peek(0))) frame -> ip += offset;
                 break;
             }
             case OP_LOOP: {
-                vm.ip -= uint16_t(READ_SHORT());
+                frame -> ip -= uint16_t(READ_SHORT());
                 break;
             }
             case OP_RETURN: {

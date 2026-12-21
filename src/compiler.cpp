@@ -8,6 +8,7 @@
 #include "compiler.hpp"
 #include "scanner.hpp"
 #include "value.hpp"
+#include "object.hpp"
 
 #ifdef DEBUG_PRINT_CODE
 #include "debug.hpp"
@@ -24,14 +25,14 @@ struct Parser {
 };
 
 Parser parser;
-Compiler* compiler = nullptr;
+Compiler* currentCompiler = nullptr;
 Chunk* compilingChunk = nullptr;
 
 ParseRule rules[TOKEN_TYPE_AMOUNT] = {};
 
 
 static Chunk* currentChunk() {
-    return compilingChunk;
+    return &currentCompiler -> function -> chunk;
 }
 
 static void errorAt(Token* token, const char* message){
@@ -71,7 +72,7 @@ void Compiler::add(Token name){
 
     varName.resize(name.strLength);
 
-    Local* local = &compiler -> locals[compiler -> count++];
+    Local* local = &currentCompiler -> locals[currentCompiler -> count++];
 
     local -> name = varName;
     local -> depth = -1;
@@ -133,6 +134,7 @@ static bool nextIsAny(const TokenType* types, const uint8_t length) {
 
 // john forward declaration over here
 static void declaration();
+static void funcDeclaration();
 static void varDeclaration();
 static void constDeclaration();
 static void letDeclaration();
@@ -152,19 +154,23 @@ static void expression();
 static ParseRule* getRule(TokenType type);
 static void parsePrecedence(Precedence precedence);
 static uint32_t parseVariable(const char* errorMsg);
-static void endCompiler();
+static ObjFunction* endCompiler();
 
-bool compile(const char* source, Chunk* chunk, Compiler* vmCompiler){
+ObjFunction* compile(const char* source){
+
+    Compiler compiler{TYPE_SCRIPT};
+
+    currentCompiler = &compiler;
+
     initRules();
     initScanner(source);
-    compilingChunk = chunk;
-    compiler = vmCompiler;
     advance();
 
     while (!nextIs(TOKEN_EOF)) declaration();
 
-    endCompiler();
-    return !parser.hadError;
+    ObjFunction* function = endCompiler();
+    disassembleChunk(&function -> chunk, "<script>");
+    return parser.hadError ? nullptr : function;
 }
 
 static void emitByte(uint8_t byte) {
@@ -220,24 +226,32 @@ static void emitConstant(Value value) {
     currentChunk() -> writeConstant(value, parser.previous.line);
 }
 
-static void endCompiler() {
+static ObjFunction* endCompiler() {
     emitReturn();
+    ObjFunction* function = currentCompiler -> function;
     #ifdef DEBUG_PRINT_CODE
-    //if (!parser.hadError) {
-        disassembleChunk(currentChunk(), "code");
-    //}
+    if (!parser.hadError) {
+        disassembleChunk(currentChunk(), function -> name != nullptr ?
+            function -> name -> chars : "<script>");
+    }
     #endif
+
+    return function;
 }
 
 static void markInitialized() {
-    if (compiler -> count == 0) compiler -> locals[compiler -> count].depth = compiler -> scopeDepth;
-    else compiler -> locals[compiler -> count - 1].depth = compiler -> scopeDepth;
+    if (currentCompiler -> scopeDepth == 0) return; // So functions don't do the below code
+
+    if (currentCompiler -> count == 0)
+        currentCompiler -> locals[currentCompiler -> count].depth = currentCompiler -> scopeDepth;
+    else
+        currentCompiler -> locals[currentCompiler -> count - 1].depth = currentCompiler -> scopeDepth;
 }
 
 static void defineVariable(uint32_t global){
 
     // Local variable, not global
-    if (compiler -> scopeDepth > 0) {
+    if (currentCompiler -> scopeDepth > 0) {
         markInitialized();
         return;
     }
@@ -245,12 +259,12 @@ static void defineVariable(uint32_t global){
     if (global < UINT8_MAX) emitBytes(OP_DEFINE_GLOBAL, uint8_t(global));
 
     else if (global < UINT16_MAX) {
-        compiler -> longAmountOfGlobals = true;
+        currentCompiler -> longAmountOfGlobals = true;
         emitByte(OP_DEFINE_GLOBAL_LONG);
     }
 
     else [[unlikely]] {
-        compiler -> longLongAmountOfGlobals = true;
+        currentCompiler -> longLongAmountOfGlobals = true;
         emitByte(OP_DEFINE_GLOBAL_LONG_LONG);
     }
 
@@ -327,7 +341,7 @@ static bool identifiersEqual(const Token &a, const std::string b) {
 }
 
 inline static bool existsInGlobals(std::string name) {
-    return compiler -> globals.find(name) != compiler -> globals.end();
+    return currentCompiler -> globals.find(name) != currentCompiler -> globals.end();
 }
 
 static int32_t resolveLocal(Token &name, bool &isLocal) {
@@ -336,18 +350,18 @@ static int32_t resolveLocal(Token &name, bool &isLocal) {
 
     aStr.resize(name.strLength);
 
-    auto it = compiler -> localMap.find(aStr);
+    auto it = currentCompiler -> localMap.find(aStr);
 
     // If it's in localMap, it's already resolved.
-    if (it != compiler -> localMap.end()) {
+    if (it != currentCompiler -> localMap.end()) {
         isLocal = true;
         return it -> second;
     }
 
-    if (compiler -> count == 0) return 0; // No local variables
+    if (currentCompiler -> count == 0) return 0; // No local variables
 
-    for (int32_t i = compiler -> count - 1; i >= 0; --i) {
-        Local* local = &compiler -> locals[i];
+    for (int32_t i = currentCompiler -> count - 1; i >= 0; --i) {
+        Local* local = &currentCompiler -> locals[i];
             
         if (identifiersEqual(name, local -> name)) {
 
@@ -355,7 +369,7 @@ static int32_t resolveLocal(Token &name, bool &isLocal) {
 
                 if (existsInGlobals(local -> name)) {
                     local -> location = i;
-                    compiler -> localMap.insert({local -> name, i});
+                    currentCompiler -> localMap.insert({local -> name, i});
                     return 0; // If depth is -1, variable hasn't been initialized yet.
                 }
                 else
@@ -363,7 +377,7 @@ static int32_t resolveLocal(Token &name, bool &isLocal) {
             }
 
             local -> location = i;
-            compiler -> localMap.insert({local -> name, i});
+            currentCompiler -> localMap.insert({local -> name, i});
             isLocal = true;
             return i;
         }
@@ -409,14 +423,14 @@ static void namedVariable(Token name, bool canAssign) {
 
     if (canAssign && nextIs(TOKEN_EQUAL)) {
 
-        if (isLocal && compiler -> localConstants.find(arg) != compiler -> localConstants.end())
+        if (isLocal && currentCompiler -> localConstants.find(arg) != currentCompiler -> localConstants.end())
             error("Cannot assign another value to a constant!");
         
         else {
             std::string strName = name.start;
             strName.resize(name.length);
 
-            if (compiler -> globalConstants.find(strName) != compiler -> globalConstants.end())
+            if (currentCompiler -> globalConstants.find(strName) != currentCompiler -> globalConstants.end())
                 error("Cannot assign another value to a constant!");
         }
         
@@ -496,7 +510,7 @@ static void synchronize() {
 
         switch (parser.previous.type) {
             case TOKEN_CLASS:
-            case TOKEN_FUN:
+            case TOKEN_FUNC:
             case TOKEN_VAR:
             case TOKEN_FOR:
             case TOKEN_IF:
@@ -520,6 +534,7 @@ static bool nextIsVarDeclaration(){
 
 static void declaration() {
 
+    if (nextIs(TOKEN_FUNC)) funcDeclaration();
     if (nextIsVarDeclaration()) varDeclaration();
     //else if (nextIs(TOKEN_LET)) letDeclaration();
     else if (nextIs(TOKEN_CONST)) constDeclaration();
@@ -528,7 +543,14 @@ static void declaration() {
     if (parser.panicMode) synchronize();
 }
 
-static void constDeclaration(){
+static void funcDeclaration() {
+    uint32_t global = parseVariable("Expected function name!");
+    markInitialized();
+    function(TYPE_FUNCTION);
+    defineVariable(global);
+}
+
+static void constDeclaration() {
     uint32_t global = parseVariable("Expected constant name!");
     std::string name = parser.previous.start;
     name.resize(parser.previous.length);
@@ -538,10 +560,10 @@ static void constDeclaration(){
 
     nextIs(TOKEN_SEMICOLON);
 
-    if (compiler -> scopeDepth > 0)
-        compiler -> localConstants.insert(uint16_t(global));
+    if (currentCompiler -> scopeDepth > 0)
+        currentCompiler -> localConstants.insert(uint16_t(global));
     else
-        compiler -> globalConstants.insert(name);
+        currentCompiler -> globalConstants.insert(name);
 
     defineVariable(global);
 }
@@ -581,7 +603,7 @@ static void statement() {
         case TOKEN_CONTINUE: advance(); continueStatement(); break;
         case TOKEN_LEFT_BRACE: {
             advance(); 
-            compiler -> scopeDepth++;
+            currentCompiler -> scopeDepth++;
             block();
             endScope();
             break;
@@ -595,7 +617,7 @@ static void statement() {
 // Regular 'statement()' method can't detect those.
 static void whileBlock() {
     advance();
-    compiler -> scopeDepth++;
+    currentCompiler -> scopeDepth++;
     block();
     endScope();
     emitBreakStatements();
@@ -608,22 +630,22 @@ static void expressionStatement() {
 }
 
 static void endScope() {
-    compiler -> scopeDepth--;
+    currentCompiler -> scopeDepth--;
 
     uint32_t popAmount = 0;
 
-    while (compiler -> count > 0 &&
-           compiler -> locals[compiler -> count - 1].depth >
-           compiler -> scopeDepth) {
+    while (currentCompiler -> count > 0 &&
+           currentCompiler -> locals[currentCompiler -> count - 1].depth >
+           currentCompiler -> scopeDepth) {
 
             popAmount++;
-            compiler -> count--;
+            currentCompiler -> count--;
 
             // free dangling pointers in localMap
-            std::string key = compiler -> locals[compiler -> count].name;
-            auto remove = compiler -> localMap.find(key);
+            std::string key = currentCompiler -> locals[currentCompiler -> count].name;
+            auto remove = currentCompiler -> localMap.find(key);
 
-            compiler -> localMap.erase(remove);
+            currentCompiler -> localMap.erase(remove);
         }
 
     if (popAmount == 0) return;
@@ -651,6 +673,21 @@ static void block() {
         declaration();
     }
     consume(TOKEN_RIGHT_BRACE, "Expected '}' after block!");
+}
+
+static void function(FunctionType type) {
+    Compiler compiler{type};
+    
+    currentCompiler = &compiler;
+    currentCompiler -> scopeDepth++;
+
+    consume(TOKEN_LEFT_PAREN, "Expected '(' before function name!");
+    consume(TOKEN_RIGHT_PAREN, "Expected ')' after function parameters!");
+    consume(TOKEN_LEFT_BRACE, "Expected '{' before function body!");
+    block();
+
+    ObjFunction* function = endCompiler();
+    emitBytes(OP_CONSTANT);
 }
 
 static void printStatement() {
@@ -707,20 +744,20 @@ static void emitLoop(uint32_t loopStart) {
 
 static void emitBreakStatements() {
     int breakCount = 0;
-    for (auto breakLocation : compiler -> breakLocations) {
-        if (breakLocation.loopDepth == compiler -> scopeDepth + 1) {
+    for (auto breakLocation : currentCompiler -> breakLocations) {
+        if (breakLocation.loopDepth == currentCompiler -> scopeDepth + 1) {
             patchJump(breakLocation.location);
             ++breakCount;
         }
     }
     
     if (breakCount != 0)
-        compiler -> breakLocations.resize(compiler -> breakLocations.size() - breakCount);
+        currentCompiler -> breakLocations.resize(currentCompiler -> breakLocations.size() - breakCount);
 }
 
 static void whileStatement() {
     uint32_t loopStart = currentChunk() -> count;
-    compiler -> loopStartAddresses.push_back(loopStart);
+    currentCompiler -> loopStartAddresses.push_back(loopStart);
 
     // condition
     expression();
@@ -738,13 +775,13 @@ static void whileStatement() {
 
     emitBreakStatements();
 
-    compiler -> loopStartAddresses.pop_back();
+    currentCompiler -> loopStartAddresses.pop_back();
 }
 
 static void forStatement(){
 
-    compiler -> scopeDepth++;
-    compiler -> inForStatements++;
+    currentCompiler -> scopeDepth++;
+    currentCompiler -> inForStatements++;
 
     // optional
     bool hasOpeningParen = nextIs(TOKEN_LEFT_PAREN);
@@ -765,7 +802,7 @@ static void forStatement(){
 
     uint32_t loopStart = currentChunk() -> count;
     int32_t exitJump = -1;
-    compiler -> loopStartAddresses.push_back(loopStart);
+    currentCompiler -> loopStartAddresses.push_back(loopStart);
 
     if (!nextIs(TOKEN_SEMICOLON)) {
         expression();
@@ -806,29 +843,29 @@ static void forStatement(){
     emitBreakStatements();
     endScope();
 
-    compiler -> inForStatements--;
-    compiler -> loopStartAddresses.pop_back();
+    currentCompiler -> inForStatements--;
+    currentCompiler -> loopStartAddresses.pop_back();
 }
 
 static void breakStatement() {
 
-    if (compiler -> loopStartAddresses.empty()) error("'break' used outside loop!");
+    if (currentCompiler -> loopStartAddresses.empty()) error("'break' used outside loop!");
 
-    BreakLocation location{compiler -> scopeDepth, emitJump(OP_JUMP)};
+    BreakLocation location{currentCompiler -> scopeDepth, emitJump(OP_JUMP)};
 
-    compiler -> breakLocations.push_back(location);
+    currentCompiler -> breakLocations.push_back(location);
 
     nextIs(TOKEN_SEMICOLON);
 }
 
 static void continueStatement() {
 
-    if (compiler -> loopStartAddresses.empty()) {
+    if (currentCompiler -> loopStartAddresses.empty()) {
         error("'continue' used outside loop!");
         return;
     }
 
-    uint16_t offset = compiler -> loopStartAddresses.back();
+    uint16_t offset = currentCompiler -> loopStartAddresses.back();
     uint8_t highByte = offset >> 8 & 0xFF;
     uint8_t lowByte = offset & 0xFF;
 
@@ -870,7 +907,7 @@ void parsePrecedence(Precedence precedence) {
         
         switch (parser.previous.type) {
             case TOKEN_RIGHT_PAREN:
-                if (compiler -> inForStatements > 0) return;
+                if (currentCompiler -> inForStatements > 0) return;
                 else error("Closing ')' requires an opening '(' before it!");
                 break;
 
@@ -905,37 +942,37 @@ void parsePrecedence(Precedence precedence) {
 }
 
 static void declareVariable() {
-    if (compiler -> scopeDepth == 0) {
+    if (currentCompiler -> scopeDepth == 0) {
 
         std::string name = parser.previous.start;
         name.resize(parser.previous.length);
 
-        compiler -> globals.insert(name);
+        currentCompiler -> globals.insert(name);
 
         return;
     }
 
     // If it does equal zero, no local variables yet
     // Process can be skipped
-    if (compiler -> count != 0){
-        for (int32_t i = compiler -> count - 1; i >= 0; i--) {
-            Local* local = &compiler -> locals[i];
+    if (currentCompiler -> count != 0){
+        for (int32_t i = currentCompiler -> count - 1; i >= 0; i--) {
+            Local* local = &currentCompiler -> locals[i];
 
-            if (local -> depth != -1 && local -> depth > compiler -> scopeDepth) break;
+            if (local -> depth != -1 && local -> depth > currentCompiler -> scopeDepth) break;
 
             if (identifiersEqual(parser.previous, local -> name))
                 error("Already a variable with this name in this scope.");
         }
     }
 
-    compiler -> add(parser.previous);
+    currentCompiler -> add(parser.previous);
 }
 
 uint32_t parseVariable(const char* errorMsg) {
     consume(TOKEN_IDENTIFIER, errorMsg);
 
     declareVariable();
-    if (compiler -> scopeDepth > 0) return 0;
+    if (currentCompiler -> scopeDepth > 0) return 0;
 
     return identifierConstant(&parser.previous);
 }
@@ -955,10 +992,10 @@ static void prefixIorD(bool canAssign) {
 
     uint8_t flags = (operatorType == TOKEN_INCREMENT) ? 0 : INC_DECREMENT;
     
-    if (compiler -> localMap.find(variable) != compiler -> localMap.end()) {
-        uint16_t location = compiler -> localMap.find(variable) -> second;
+    if (currentCompiler -> localMap.find(variable) != currentCompiler -> localMap.end()) {
+        uint16_t location = currentCompiler -> localMap.find(variable) -> second;
 
-        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) {
+        if (currentCompiler -> localConstants.find(location) != currentCompiler -> localConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
@@ -975,22 +1012,22 @@ static void prefixIorD(bool canAssign) {
     }
     else {
 
-        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+        if (currentCompiler -> globalConstants.find(variable) != currentCompiler -> globalConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
 
             errorAt(&parser.current, msg.c_str());
         }
-        else if (compiler -> globals.find(variable) == compiler -> globals.end()) 
+        else if (currentCompiler -> globals.find(variable) == currentCompiler -> globals.end()) 
             errorAt(&parser.current, "Cannot increment undefined variable!");
 
         flags |= INC_GLOBAL;
 
-        if (compiler -> longLongAmountOfGlobals)
+        if (currentCompiler -> longLongAmountOfGlobals)
             flags |= (INC_LONG_LONG | INC_LONG);
 
-        else if (compiler -> longAmountOfGlobals)
+        else if (currentCompiler -> longAmountOfGlobals)
             flags |= INC_LONG;
 
         emitByte(flags);
@@ -1026,7 +1063,7 @@ static void postfixIorD(bool canAssign) {
 
         flags |= INC_GLOBAL;
 
-        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+        if (currentCompiler -> globalConstants.find(variable) != currentCompiler -> globalConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
@@ -1047,9 +1084,9 @@ static void postfixIorD(bool canAssign) {
     else if (lastOpCode == OP_GET_LOCAL) {
 
         // if OP_GET_LOCAL already emitted variable definitely exists in map
-        uint16_t location = compiler -> localMap.find(variable) -> second;
+        uint16_t location = currentCompiler -> localMap.find(variable) -> second;
 
-        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) {
+        if (currentCompiler -> localConstants.find(location) != currentCompiler -> localConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
@@ -1073,7 +1110,7 @@ static void postfixIorD(bool canAssign) {
 
         flags |= INC_GLOBAL | INC_LONG;
 
-        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+        if (currentCompiler -> globalConstants.find(variable) != currentCompiler -> globalConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
@@ -1098,9 +1135,9 @@ static void postfixIorD(bool canAssign) {
         flags |= INC_LONG;
 
         // if OP_GET_LOCAL already emitted variable definitely exists in map
-        uint16_t location = compiler -> localMap.find(variable) -> second;
+        uint16_t location = currentCompiler -> localMap.find(variable) -> second;
 
-        if (compiler -> localConstants.find(location) != compiler -> localConstants.end()) {
+        if (currentCompiler -> localConstants.find(location) != currentCompiler -> localConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
@@ -1131,7 +1168,7 @@ static void postfixIorD(bool canAssign) {
     if (lastOpCode == OP_GET_GLOBAL_LONG_LONG) {
         flags |= INC_GLOBAL | INC_LONG | INC_LONG_LONG;
 
-        if (compiler -> globalConstants.find(variable) != compiler -> globalConstants.end()) {
+        if (currentCompiler -> globalConstants.find(variable) != currentCompiler -> globalConstants.end()) {
             std::string msg = "Can't change the value of constant '";
             msg += variable + "' with ";
             msg += (parser.previous.type == TOKEN_INCREMENT) ? "++!" : "--!";
@@ -1202,7 +1239,7 @@ void initRules(){
     rules[TOKEN_ELSE]          = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_FALSE]         = {literal,     nullptr,   PREC_NONE};
     rules[TOKEN_FOR]           = {nullptr,     nullptr,   PREC_NONE};
-    rules[TOKEN_FUN]           = {nullptr,     nullptr,   PREC_NONE};
+    rules[TOKEN_FUNC]          = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_IF]            = {nullptr,     nullptr,   PREC_NONE};
     rules[TOKEN_NIL]           = {literal,     nullptr,   PREC_NONE};
     rules[TOKEN_OR]            = {nullptr,         or_,     PREC_OR};

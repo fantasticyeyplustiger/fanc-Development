@@ -1,6 +1,7 @@
 #include "table.hpp"
 #include "memory.hpp"
 #include "value.hpp"
+#include "object.hpp"
 #include <cstdint>
 #include <cstring>
 

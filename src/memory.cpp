@@ -2,6 +2,8 @@
 #include "memory.hpp"
 #include "value.hpp"
 #include "vm.hpp"
+#include "chunk.hpp"
+#include "object.hpp"
 
 void* reallocate(void* pointer, size_t oldSize, size_t newSize) {
     if (newSize == 0) {
@@ -20,6 +22,12 @@ static void freeObject(Obj* object) {
             ObjString* string = (ObjString*) object;
             FREE_ARRAY(char, string -> chars, string -> length + 1);
             FREE(ObjString, object);
+            break;
+        }
+        case OBJ_FUNCTION: {
+            ObjFunction* function = (ObjFunction*) object;
+            function -> chunk.free();
+            FREE(ObjFunction, object);
             break;
         }
     }
