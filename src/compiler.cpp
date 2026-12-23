@@ -256,7 +256,7 @@ static void defineVariable(uint32_t global){
         return;
     }
 
-    if (global < UINT8_MAX) emitBytes(OP_DEFINE_GLOBAL, uint8_t(global));
+    if (global < UINT8_MAX) emitByte(OP_DEFINE_GLOBAL);
 
     else if (global < UINT16_MAX) {
         currentCompiler -> longAmountOfGlobals = true;
